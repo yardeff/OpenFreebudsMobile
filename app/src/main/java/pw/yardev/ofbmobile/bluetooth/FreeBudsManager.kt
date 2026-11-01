@@ -53,6 +53,13 @@ class FreeBudsManager(private val context: Context) {
     private var connectionJob: Job? = null
     private var pollingJob: Job? = null
 
+    private fun isISeries(name: String?): Boolean {
+        if (name.isNullOrBlank()) return false
+        val lower = name.lowercase()
+        return lower.contains("4i") || lower.contains("5i") || lower.contains("6i") ||
+               lower.contains("earbuds 2") || lower.contains("earbuds2")
+    }
+
     private val bluetoothReceiver = object : BroadcastReceiver() {
         @SuppressLint("MissingPermission")
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -64,15 +71,15 @@ class FreeBudsManager(private val context: Context) {
                 intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
             }
 
-            if (device?.name?.contains("FreeBuds", ignoreCase = true) == true) {
+            if (isISeries(device?.name)) {
                 when (action) {
                     BluetoothDevice.ACTION_ACL_CONNECTED -> {
-                        Log.d(TAG, "ACL connected for ${device.name}, connecting SPP...")
+                        Log.d(TAG, "ACL connected for ${device?.name}, connecting SPP...")
                         refreshPairedDevices()
                         connect(device)
                     }
                     BluetoothDevice.ACTION_ACL_DISCONNECTED -> {
-                        Log.d(TAG, "ACL disconnected for ${device.name}")
+                        Log.d(TAG, "ACL disconnected for ${device?.name}")
                         disconnect()
                         refreshPairedDevices()
                     }
@@ -119,10 +126,7 @@ class FreeBudsManager(private val context: Context) {
         val bonded = adapter.bondedDevices ?: return
 
         val supported = bonded.filter { dev ->
-            val name = dev.name ?: ""
-            name.contains("FreeBuds", ignoreCase = true) ||
-            name.contains("FreeClip", ignoreCase = true) ||
-            name.contains("FreeLace", ignoreCase = true)
+            isISeries(dev.name)
         }
 
         val list = supported.map { dev ->
@@ -131,9 +135,9 @@ class FreeBudsManager(private val context: Context) {
             val connected = isDeviceConnected(dev)
 
             val openCaseRes = when {
+                displayName.contains("4i", ignoreCase = true) -> R.drawable.freebuds_4i_case_open
                 displayName.contains("5i", ignoreCase = true) -> _deviceColor.value.openCaseRes
-                displayName.contains("Pro", ignoreCase = true) -> R.drawable.freebuds_pro_case_open
-                displayName.contains("SE", ignoreCase = true) -> R.drawable.freebuds_se2_case_open
+                displayName.contains("6i", ignoreCase = true) -> R.drawable.freebuds_6i_case_open
                 else -> _deviceColor.value.openCaseRes
             }
 
@@ -147,7 +151,7 @@ class FreeBudsManager(private val context: Context) {
         }
 
         _pairedDevices.value = list
-        Log.d(TAG, "Refreshed paired FreeBuds: ${list.size} devices found (${list.count { it.isConnected }} connected)")
+        Log.d(TAG, "Refreshed paired FreeBuds i-Series: ${list.size} devices found (${list.count { it.isConnected }} connected)")
     }
 
     @SuppressLint("MissingPermission")
@@ -155,8 +159,9 @@ class FreeBudsManager(private val context: Context) {
         val adapter = bluetoothAdapter ?: return null
         val bonded = adapter.bondedDevices ?: return null
 
-        bonded.find { it.name?.contains("FreeBuds 5i", ignoreCase = true) == true }?.let { return it }
-        bonded.find { it.name?.contains("FreeBuds", ignoreCase = true) == true }?.let { return it }
+        bonded.find { isISeries(it.name) && isDeviceConnected(it) }?.let { return it }
+        bonded.find { it.name?.contains("5i", ignoreCase = true) == true }?.let { return it }
+        bonded.find { isISeries(it.name) }?.let { return it }
 
         return null
     }
