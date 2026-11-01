@@ -456,6 +456,7 @@ fun DeviceDetailsScreen(
     val deviceColor by freeBudsManager.deviceColor.collectAsState()
     val ancState by freeBudsManager.ancState.collectAsState()
     val dualConnectState by freeBudsManager.dualConnectState.collectAsState()
+    val autoPauseEnabled by freeBudsManager.autoPauseState.collectAsState()
 
     val isConnected = connectionState is ConnectionState.Connected
 
@@ -792,6 +793,23 @@ fun DeviceDetailsScreen(
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
+                    StockMoreControlRow(
+                        drawableRes = R.drawable.gs_hearing_vd_theme_24,
+                        title = "In-ear detection",
+                        subtitle = "Pause audio when earbuds are removed",
+                        trailing = {
+                            Switch(
+                                checked = autoPauseEnabled,
+                                onCheckedChange = { freeBudsManager.setAutoPause(it) }
+                            )
+                        }
+                    )
+
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    )
+
                     val is4i = device.modelKey.contains("4i", ignoreCase = true)
                     val activeDcCount = dualConnectState.devices.count { it.isConnected }
                     val multipointSubtitle = when {

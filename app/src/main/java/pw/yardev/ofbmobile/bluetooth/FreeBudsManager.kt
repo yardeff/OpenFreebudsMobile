@@ -51,6 +51,9 @@ class FreeBudsManager(private val context: Context) {
     private val _dualConnectState = MutableStateFlow(DualConnectState())
     val dualConnectState: StateFlow<DualConnectState> = _dualConnectState.asStateFlow()
 
+    private val _autoPauseState = MutableStateFlow(true)
+    val autoPauseState: StateFlow<Boolean> = _autoPauseState.asStateFlow()
+
     private val pendingDualConnectDevices = mutableMapOf<Int, DualConnectDevice>()
     private var dualConnectExpectedCount = 0
 
@@ -255,11 +258,12 @@ class FreeBudsManager(private val context: Context) {
             _connectionState.value = ConnectionState.Connected(deviceName, device.address)
             refreshPairedDevices()
 
-            // Request initial Info & Battery & ANC & DualConnect
+            // Request initial Info & Battery & ANC & DualConnect & AutoPause
             queryDeviceInfo()
             queryBattery()
             queryAnc()
             queryDualConnect()
+            queryAutoPause()
 
             // Start background polling to keep battery state live
             startPolling()
@@ -331,6 +335,30 @@ class FreeBudsManager(private val context: Context) {
                 queryAnc()
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to set ANC level: ${e.message}")
+            }
+        }
+    }
+
+    fun queryAutoPause() {
+        sendReadRequest(HuaweiSppProtocol.CMD_AUTO_PAUSE_READ, listOf(1))
+    }
+
+    fun setAutoPause(enabled: Boolean) {
+        coroutineScope.launch {
+            try {
+                val data = byteArrayOf(if (enabled) 1 else 0)
+                val pkg = HuaweiSppProtocol.buildPackage(
+                    HuaweiSppProtocol.CMD_AUTO_PAUSE_WRITE,
+                    listOf(Pair(1, data))
+                )
+                outputStream?.write(pkg)
+                outputStream?.flush()
+                _autoPauseState.value = enabled
+                Log.d(TAG, "TX AutoPause write: $enabled")
+                delay(300)
+                queryAutoPause()
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to set auto-pause: ${e.message}")
             }
         }
     }
@@ -563,6 +591,15 @@ class FreeBudsManager(private val context: Context) {
             pkg.commandId.contentEquals(HuaweiSppProtocol.CMD_DUAL_CONNECT_CHANGE_EVENT) -> {
                 Log.d(TAG, "DualConnect change event received, refreshing...")
                 queryDualConnect()
+            }
+            // Auto-pause (In-ear detection)
+            pkg.commandId.contentEquals(HuaweiSppProtocol.CMD_AUTO_PAUSE_READ) -> {
+                val p1 = pkg.parameters[1]
+                if (p1 != null && p1.isNotEmpty()) {
+                    val enabled = (p1[0].toInt() and 0xFF) == 1
+                    _autoPauseState.value = enabled
+                    Log.d(TAG, "Parsed AutoPause: $enabled")
+                }
             }
         }
     }
