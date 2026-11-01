@@ -13,6 +13,11 @@ data class BatteryState(
     val globalLevel: Int? = null
 )
 
+data class AncState(
+    val mode: Int = 1, // 0: Normal / Off, 1: Noise Cancellation, 2: Awareness
+    val level: Int = 3 // 0: General, 1: Comfort, 2: Ultra, 3: Dynamic
+)
+
 data class DeviceInfo(
     val isLoaded: Boolean = false,
     val modelName: String = "",

@@ -9,6 +9,9 @@ object HuaweiSppProtocol {
     val CMD_INFO = byteArrayOf(0x01, 0x07)
     val CMD_BATTERY_READ = byteArrayOf(0x01, 0x08)
     val CMD_BATTERY_NOTIFY = byteArrayOf(0x01, 0x27)
+    val CMD_ANC_READ = byteArrayOf(0x2B.toByte(), 0x2A.toByte())
+    val CMD_ANC_SET = byteArrayOf(0x2B.toByte(), 0x04.toByte())
+    val CMD_ANC_NOTIFY = byteArrayOf(0x2B.toByte(), 0x03.toByte())
 
     /**
      * Compute CRC16 XMODEM (poly 0x1021, init 0x0000)

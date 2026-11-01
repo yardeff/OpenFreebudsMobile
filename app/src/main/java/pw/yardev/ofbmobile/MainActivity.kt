@@ -408,6 +408,7 @@ fun DeviceDetailsScreen(
     val batteryState by freeBudsManager.batteryState.collectAsState()
     val deviceInfo by freeBudsManager.deviceInfo.collectAsState()
     val deviceColor by freeBudsManager.deviceColor.collectAsState()
+    val ancState by freeBudsManager.ancState.collectAsState()
 
     val isConnected = connectionState is ConnectionState.Connected
 
@@ -479,29 +480,15 @@ fun DeviceDetailsScreen(
         ) {
             Spacer(modifier = Modifier.height(14.dp))
 
-            // 1. Device Header: Title + Edit icon
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
-            ) {
-                Text(
-                    text = "HUAWEI FreeBuds 5i",
-                    style = MaterialTheme.typography.headlineSmall.copy(
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 22.sp,
-                        color = onSurfaceColor
-                    )
+            // 1. Device Header: Title
+            Text(
+                text = deviceInfo.modelName.ifBlank { "HUAWEI FreeBuds 5i" },
+                style = MaterialTheme.typography.headlineSmall.copy(
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 22.sp,
+                    color = onSurfaceColor
                 )
-                Spacer(modifier = Modifier.width(8.dp))
-                Icon(
-                    painter = painterResource(id = R.drawable.gs_edit_vd_theme_24),
-                    contentDescription = "Edit name",
-                    modifier = Modifier
-                        .size(20.dp)
-                        .clickable { },
-                    tint = onSurfaceColor
-                )
-            }
+            )
 
             // Connection status subtitle
             val (statusText, statusColor) = when (val s = connectionState) {
@@ -558,40 +545,9 @@ fun DeviceDetailsScreen(
                 )
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(24.dp))
 
-            // 3. Forget & Disconnect actions
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(72.dp, Alignment.CenterHorizontally)
-            ) {
-                StockCompactPillAction(
-                    icon = Icons.Outlined.Delete,
-                    label = "Forget",
-                    onClick = {
-                        freeBudsManager.disconnect()
-                        onBack()
-                    }
-                )
-
-                StockCompactPillAction(
-                    drawableRes = if (isConnected) R.drawable.gs_close_vd_theme_24 else R.drawable.gs_bluetooth_connected_vd_theme_24,
-                    label = if (isConnected) "Disconnect" else "Connect",
-                    onClick = {
-                        if (isConnected) {
-                            freeBudsManager.disconnect()
-                            onBack()
-                        } else {
-                            onRequestPermission()
-                            freeBudsManager.connect()
-                        }
-                    }
-                )
-            }
-
-            Spacer(modifier = Modifier.height(20.dp))
-
-            // 4. Section: Active noise control Header
+            // 3. Section: Active noise control Header
             Text(
                 text = "Active noise control",
                 style = MaterialTheme.typography.titleMedium.copy(
@@ -605,10 +561,9 @@ fun DeviceDetailsScreen(
             )
 
             val ancTiles = listOf(
-                AncModeItem("Noise\ncancellation", R.drawable.gs_noise_control_on_vd_theme_24, 0),
-                AncModeItem("Off", R.drawable.gs_noise_control_off_vd_theme_24, 1),
-                AncModeItem("Adaptive", R.drawable.gs_noise_adaptive_vd_theme_24, 2),
-                AncModeItem("Transparency", R.drawable.gs_noise_aware_vd_theme_24, 3)
+                AncModeItem("Noise\ncancellation", R.drawable.gs_noise_control_on_vd_theme_24, 1),
+                AncModeItem("Off", R.drawable.gs_noise_control_off_vd_theme_24, 0),
+                AncModeItem("Awareness", R.drawable.gs_noise_aware_vd_theme_24, 2)
             )
 
             Row(
@@ -618,7 +573,7 @@ fun DeviceDetailsScreen(
                 ancTiles.forEachIndexed { index, tile ->
                     val isFirst = index == 0
                     val isLast = index == ancTiles.lastIndex
-                    val isSelected = selectedAncMode == tile.id
+                    val isSelected = ancState.mode == tile.id
                     val shapes = when {
                         isFirst -> ButtonGroupDefaults.connectedLeadingButtonShapes()
                         isLast -> ButtonGroupDefaults.connectedTrailingButtonShapes()
@@ -627,7 +582,11 @@ fun DeviceDetailsScreen(
 
                     ToggleButton(
                         checked = isSelected,
-                        onCheckedChange = { if (it) selectedAncMode = tile.id },
+                        onCheckedChange = {
+                            if (it) {
+                                freeBudsManager.setAncMode(tile.id)
+                            }
+                        },
                         modifier = Modifier
                             .weight(1f)
                             .height(54.dp),
@@ -656,7 +615,7 @@ fun DeviceDetailsScreen(
                 horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
             ) {
                 ancTiles.forEach { tile ->
-                    val isSelected = selectedAncMode == tile.id
+                    val isSelected = ancState.mode == tile.id
                     Text(
                         text = tile.title,
                         textAlign = TextAlign.Center,
@@ -666,6 +625,104 @@ fun DeviceDetailsScreen(
                         color = onSurfaceColor,
                         modifier = Modifier.weight(1f)
                     )
+                }
+            }
+
+            // ANC Cancellation depth levels for models supporting them (FreeBuds 5i, 6i)
+            if (ancState.mode == 1) {
+                Spacer(modifier = Modifier.height(14.dp))
+                val is4i = deviceInfo.modelName.contains("4i", ignoreCase = true)
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = surfaceContainer
+                    )
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text(
+                            text = "Cancellation depth",
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                color = onSurfaceColor
+                            )
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        if (is4i) {
+                            Text(
+                                text = "FreeBuds 4i operates in a single high-efficiency cancellation mode (no sub-levels).",
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    color = onSurfaceVariantColor,
+                                    fontSize = 12.sp
+                                )
+                            )
+                        } else {
+                            val levels = listOf(
+                                Pair(3, "Dynamic"),
+                                Pair(1, "Comfort"),
+                                Pair(0, "General"),
+                                Pair(2, "Ultra")
+                            )
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(if (isDark) Color(0xFF26282E) else Color(0xFFE2E5EB))
+                                    .padding(4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                levels.forEach { (lvlId, lvlTitle) ->
+                                    val isSelected = ancState.level == lvlId
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(
+                                                if (isSelected) {
+                                                    if (isDark) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.primary
+                                                } else {
+                                                    Color.Transparent
+                                                }
+                                            )
+                                            .clickable { freeBudsManager.setAncLevel(lvlId) }
+                                            .padding(vertical = 10.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = lvlTitle,
+                                            fontSize = 12.sp,
+                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                            color = if (isSelected) {
+                                                if (isDark) MaterialTheme.colorScheme.onPrimaryContainer else Color.White
+                                            } else {
+                                                onSurfaceVariantColor
+                                            },
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+
+                            val desc = when (ancState.level) {
+                                3 -> "Dynamic: Automatically adjusts noise depth based on your environment in real time."
+                                1 -> "Comfort: Ideal for quiet environments like offices and libraries."
+                                0 -> "General: Balanced reduction for cafes, streets, and everyday life."
+                                2 -> "Ultra: Maximum depth for airplane cabins and subway trains."
+                                else -> "Dynamic: Automatically adjusts noise depth based on your environment."
+                            }
+
+                            Text(
+                                text = desc,
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    color = onSurfaceVariantColor,
+                                    fontSize = 12.sp
+                                ),
+                                modifier = Modifier.padding(top = 10.dp)
+                            )
+                        }
+                    }
                 }
             }
 

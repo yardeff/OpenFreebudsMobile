@@ -45,6 +45,9 @@ class FreeBudsManager(private val context: Context) {
     private val _deviceColor = MutableStateFlow(DeviceColor.ISLE_BLUE)
     val deviceColor: StateFlow<DeviceColor> = _deviceColor.asStateFlow()
 
+    private val _ancState = MutableStateFlow(AncState())
+    val ancState: StateFlow<AncState> = _ancState.asStateFlow()
+
     private val _pairedDevices = MutableStateFlow<List<PairedBudDevice>>(emptyList())
     val pairedDevices: StateFlow<List<PairedBudDevice>> = _pairedDevices.asStateFlow()
 
@@ -246,9 +249,10 @@ class FreeBudsManager(private val context: Context) {
             _connectionState.value = ConnectionState.Connected(deviceName, device.address)
             refreshPairedDevices()
 
-            // Request initial Info & Battery
+            // Request initial Info & Battery & ANC
             queryDeviceInfo()
             queryBattery()
+            queryAnc()
 
             // Start background polling to keep battery state live
             startPolling()
@@ -280,6 +284,48 @@ class FreeBudsManager(private val context: Context) {
 
     fun queryBattery() {
         sendReadRequest(HuaweiSppProtocol.CMD_BATTERY_READ, listOf(1, 2, 3))
+    }
+
+    fun queryAnc() {
+        sendReadRequest(HuaweiSppProtocol.CMD_ANC_READ, listOf(1, 2))
+    }
+
+    fun setAncMode(mode: Int) {
+        val modeByte = mode.toByte()
+        val secondByte = if (mode == 0) 0x00.toByte() else 0xFF.toByte()
+        val data = byteArrayOf(modeByte, secondByte)
+        coroutineScope.launch {
+            try {
+                val pkg = HuaweiSppProtocol.buildPackage(HuaweiSppProtocol.CMD_ANC_SET, listOf(Pair(1, data)))
+                outputStream?.write(pkg)
+                outputStream?.flush()
+                _ancState.update { it.copy(mode = mode) }
+                Log.d(TAG, "Sent ANC mode $mode")
+                delay(300)
+                queryAnc()
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to set ANC mode: ${e.message}")
+            }
+        }
+    }
+
+    fun setAncLevel(level: Int) {
+        val modeByte = _ancState.value.mode.toByte()
+        val levelByte = level.toByte()
+        val data = byteArrayOf(modeByte, levelByte)
+        coroutineScope.launch {
+            try {
+                val pkg = HuaweiSppProtocol.buildPackage(HuaweiSppProtocol.CMD_ANC_SET, listOf(Pair(1, data)))
+                outputStream?.write(pkg)
+                outputStream?.flush()
+                _ancState.update { it.copy(level = level) }
+                Log.d(TAG, "Sent ANC level $level")
+                delay(300)
+                queryAnc()
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to set ANC level: ${e.message}")
+            }
+        }
     }
 
     private fun sendReadRequest(cmd: ByteArray, paramIds: List<Int>) {
@@ -339,6 +385,23 @@ class FreeBudsManager(private val context: Context) {
             pkg.commandId.contentEquals(HuaweiSppProtocol.CMD_INFO) -> {
                 parseDeviceInfo(pkg)
             }
+            // ANC Response or Notification
+            pkg.commandId.contentEquals(HuaweiSppProtocol.CMD_ANC_READ) -> {
+                parseAnc(pkg)
+            }
+            pkg.commandId.contentEquals(HuaweiSppProtocol.CMD_ANC_NOTIFY) -> {
+                queryAnc()
+            }
+        }
+    }
+
+    private fun parseAnc(pkg: HuaweiPackage) {
+        val p1 = pkg.parameters[1] ?: return
+        if (p1.size >= 2) {
+            val level = p1[0].toInt() and 0xFF
+            val mode = p1[1].toInt() and 0xFF
+            _ancState.value = AncState(mode = mode, level = level)
+            Log.d(TAG, "Parsed ANC state: mode=$mode, level=$level")
         }
     }
 
