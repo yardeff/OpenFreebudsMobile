@@ -1,0 +1,90 @@
+package pw.yardev.ofbmobile.bluetooth
+
+import android.bluetooth.BluetoothDevice
+import pw.yardev.ofbmobile.R
+
+data class BatteryState(
+    val leftLevel: Int? = null,
+    val rightLevel: Int? = null,
+    val caseLevel: Int? = null,
+    val leftCharging: Boolean = false,
+    val rightCharging: Boolean = false,
+    val caseCharging: Boolean = false,
+    val globalLevel: Int? = null
+)
+
+data class DeviceInfo(
+    val isLoaded: Boolean = false,
+    val modelName: String = "",
+    val modelCode: String = "",
+    val submodelCode: String = "",
+    val colorName: String = "",
+    val firmwareVersion: String = "",
+    val hardwareVersion: String = "",
+    val serialNumber: String = "",
+    val leftSerial: String = "",
+    val rightSerial: String = "",
+    val macAddress: String = ""
+)
+
+data class PairedBudDevice(
+    val device: BluetoothDevice,
+    val displayName: String,
+    val modelKey: String,
+    val isConnected: Boolean,
+    val openCaseRes: Int
+)
+
+sealed interface ConnectionState {
+    data object Disconnected : ConnectionState
+    data object Connecting : ConnectionState
+    data class Connected(val deviceName: String, val address: String) : ConnectionState
+    data class Error(val message: String) : ConnectionState
+}
+
+enum class DeviceColor(
+    val code: String,
+    val colorName: String,
+    val leftRes: Int,
+    val caseRes: Int,
+    val rightRes: Int,
+    val openCaseRes: Int
+) {
+    ISLE_BLUE(
+        code = "000145",
+        colorName = "Isle Blue",
+        leftRes = R.drawable.freebuds_5i_blue_left,
+        caseRes = R.drawable.freebuds_5i_blue_case,
+        rightRes = R.drawable.freebuds_5i_blue_right,
+        openCaseRes = R.drawable.freebuds_5i_case_open_blue
+    ),
+    NEBULA_BLACK(
+        code = "000124",
+        colorName = "Nebula Black",
+        leftRes = R.drawable.freebuds_5i_black_left,
+        caseRes = R.drawable.freebuds_5i_black_case,
+        rightRes = R.drawable.freebuds_5i_black_right,
+        openCaseRes = R.drawable.freebuds_5i_case_open_black
+    ),
+    CERAMIC_WHITE(
+        code = "00013D",
+        colorName = "Ceramic White",
+        leftRes = R.drawable.freebuds_5i_white_left,
+        caseRes = R.drawable.freebuds_5i_white_case,
+        rightRes = R.drawable.freebuds_5i_white_right,
+        openCaseRes = R.drawable.freebuds_5i_case_open_white
+    );
+
+    companion object {
+        fun fromSubmodel(code: String?): DeviceColor {
+            if (code.isNullOrEmpty()) return ISLE_BLUE
+            val clean = code.trim().uppercase()
+            return when {
+                clean.contains("124") || clean.contains("BLACK") || clean == "0C" -> NEBULA_BLACK
+                clean.contains("13D") || clean.contains("WHITE") || clean == "01" -> CERAMIC_WHITE
+                clean.contains("145") || clean.contains("BLUE") || clean == "07" -> ISLE_BLUE
+                else -> ISLE_BLUE
+            }
+        }
+    }
+}

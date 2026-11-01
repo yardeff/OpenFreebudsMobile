@@ -1,0 +1,476 @@
+package pw.yardev.ofbmobile.bluetooth
+
+import android.annotation.SuppressLint
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothManager
+import android.bluetooth.BluetoothSocket
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.util.Log
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import pw.yardev.ofbmobile.R
+import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
+import java.util.UUID
+
+class FreeBudsManager(private val context: Context) {
+    companion object {
+        private const val TAG = "FreeBudsManager"
+        private val SPP_UUID: UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
+        private const val DEFAULT_RFCOMM_PORT = 16
+    }
+
+    private val coroutineScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+
+    private val bluetoothManager = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
+    val bluetoothAdapter: BluetoothAdapter? get() = bluetoothManager?.adapter
+
+    private val _connectionState = MutableStateFlow<ConnectionState>(ConnectionState.Disconnected)
+    val connectionState: StateFlow<ConnectionState> = _connectionState.asStateFlow()
+
+    private val _batteryState = MutableStateFlow(BatteryState())
+    val batteryState: StateFlow<BatteryState> = _batteryState.asStateFlow()
+
+    private val _deviceInfo = MutableStateFlow(DeviceInfo())
+    val deviceInfo: StateFlow<DeviceInfo> = _deviceInfo.asStateFlow()
+
+    private val _deviceColor = MutableStateFlow(DeviceColor.ISLE_BLUE)
+    val deviceColor: StateFlow<DeviceColor> = _deviceColor.asStateFlow()
+
+    private val _pairedDevices = MutableStateFlow<List<PairedBudDevice>>(emptyList())
+    val pairedDevices: StateFlow<List<PairedBudDevice>> = _pairedDevices.asStateFlow()
+
+    private var activeSocket: BluetoothSocket? = null
+    private var outputStream: OutputStream? = null
+    private var connectionJob: Job? = null
+    private var pollingJob: Job? = null
+
+    private val bluetoothReceiver = object : BroadcastReceiver() {
+        @SuppressLint("MissingPermission")
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val action = intent?.action ?: return
+            val device = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
+            }
+
+            if (device?.name?.contains("FreeBuds", ignoreCase = true) == true) {
+                when (action) {
+                    BluetoothDevice.ACTION_ACL_CONNECTED -> {
+                        Log.d(TAG, "ACL connected for ${device.name}, connecting SPP...")
+                        refreshPairedDevices()
+                        connect(device)
+                    }
+                    BluetoothDevice.ACTION_ACL_DISCONNECTED -> {
+                        Log.d(TAG, "ACL disconnected for ${device.name}")
+                        disconnect()
+                        refreshPairedDevices()
+                    }
+                    BluetoothDevice.ACTION_BOND_STATE_CHANGED -> {
+                        refreshPairedDevices()
+                    }
+                }
+            }
+        }
+    }
+
+    init {
+        val filter = IntentFilter().apply {
+            addAction(BluetoothDevice.ACTION_ACL_CONNECTED)
+            addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED)
+            addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED)
+            addAction(BluetoothAdapter.ACTION_CONNECTION_STATE_CHANGED)
+        }
+        context.registerReceiver(bluetoothReceiver, filter)
+        refreshPairedDevices()
+    }
+
+    @SuppressLint("MissingPermission")
+    fun isDeviceConnected(device: BluetoothDevice): Boolean {
+        // 1. If active SPP connection is established to this device
+        val s = _connectionState.value
+        if (s is ConnectionState.Connected && s.address.equals(device.address, ignoreCase = true)) {
+            return true
+        }
+
+        // 2. Reflection check on isConnected()
+        try {
+            val method = device.javaClass.getMethod("isConnected")
+            val connected = method.invoke(device) as? Boolean
+            if (connected == true) return true
+        } catch (_: Exception) {}
+
+        return false
+    }
+
+    @SuppressLint("MissingPermission")
+    fun refreshPairedDevices() {
+        val adapter = bluetoothAdapter ?: return
+        val bonded = adapter.bondedDevices ?: return
+
+        val supported = bonded.filter { dev ->
+            val name = dev.name ?: ""
+            name.contains("FreeBuds", ignoreCase = true) ||
+            name.contains("FreeClip", ignoreCase = true) ||
+            name.contains("FreeLace", ignoreCase = true)
+        }
+
+        val list = supported.map { dev ->
+            val rawName = dev.name ?: "HUAWEI FreeBuds"
+            val displayName = rawName.replace("HUAWEI ", "", ignoreCase = true).trim()
+            val connected = isDeviceConnected(dev)
+
+            val openCaseRes = when {
+                displayName.contains("5i", ignoreCase = true) -> _deviceColor.value.openCaseRes
+                displayName.contains("Pro", ignoreCase = true) -> R.drawable.freebuds_pro_case_open
+                displayName.contains("SE", ignoreCase = true) -> R.drawable.freebuds_se2_case_open
+                else -> _deviceColor.value.openCaseRes
+            }
+
+            PairedBudDevice(
+                device = dev,
+                displayName = displayName,
+                modelKey = rawName,
+                isConnected = connected,
+                openCaseRes = openCaseRes
+            )
+        }
+
+        _pairedDevices.value = list
+        Log.d(TAG, "Refreshed paired FreeBuds: ${list.size} devices found (${list.count { it.isConnected }} connected)")
+    }
+
+    @SuppressLint("MissingPermission")
+    fun findTargetDevice(): BluetoothDevice? {
+        val adapter = bluetoothAdapter ?: return null
+        val bonded = adapter.bondedDevices ?: return null
+
+        bonded.find { it.name?.contains("FreeBuds 5i", ignoreCase = true) == true }?.let { return it }
+        bonded.find { it.name?.contains("FreeBuds", ignoreCase = true) == true }?.let { return it }
+
+        return null
+    }
+
+    @SuppressLint("MissingPermission")
+    fun connect(targetDevice: BluetoothDevice? = null) {
+        if (_connectionState.value is ConnectionState.Connecting) return
+        disconnectInternal(keepInfo = false)
+
+        val device = targetDevice ?: findTargetDevice()
+        if (device == null) {
+            _connectionState.value = ConnectionState.Error("No paired FreeBuds found")
+            refreshPairedDevices()
+            return
+        }
+
+        connectionJob = coroutineScope.launch {
+            _connectionState.value = ConnectionState.Connecting
+            Log.d(TAG, "Connecting to ${device.name} (${device.address})...")
+
+            bluetoothAdapter?.cancelDiscovery()
+
+            var socket: BluetoothSocket? = null
+            var lastError: Exception? = null
+
+            val methods = listOf<() -> BluetoothSocket>(
+                {
+                    Log.d(TAG, "Attempt 1: createRfcommSocketToServiceRecord")
+                    device.createRfcommSocketToServiceRecord(SPP_UUID)
+                },
+                {
+                    Log.d(TAG, "Attempt 2: createInsecureRfcommSocketToServiceRecord")
+                    device.createInsecureRfcommSocketToServiceRecord(SPP_UUID)
+                },
+                {
+                    Log.d(TAG, "Attempt 3: reflection createRfcommSocket(port=$DEFAULT_RFCOMM_PORT)")
+                    val m = device.javaClass.getMethod("createRfcommSocket", Int::class.javaPrimitiveType)
+                    m.invoke(device, DEFAULT_RFCOMM_PORT) as BluetoothSocket
+                },
+                {
+                    Log.d(TAG, "Attempt 4: reflection createInsecureRfcommSocket(port=$DEFAULT_RFCOMM_PORT)")
+                    val m = device.javaClass.getMethod("createInsecureRfcommSocket", Int::class.javaPrimitiveType)
+                    m.invoke(device, DEFAULT_RFCOMM_PORT) as BluetoothSocket
+                }
+            )
+
+            for (createSocket in methods) {
+                try {
+                    socket = createSocket()
+                    socket.connect()
+                    Log.d(TAG, "Successfully connected via SPP!")
+                    break
+                } catch (e: Exception) {
+                    lastError = e
+                    Log.w(TAG, "Socket connection attempt failed: ${e.message}")
+                    try {
+                        socket?.close()
+                    } catch (_: Exception) {}
+                    socket = null
+                    delay(250)
+                }
+            }
+
+            if (socket == null || !socket.isConnected) {
+                _connectionState.value = ConnectionState.Error(lastError?.message ?: "Connection failed")
+                refreshPairedDevices()
+                return@launch
+            }
+
+            activeSocket = socket
+            outputStream = socket.outputStream
+            val inputStream = socket.inputStream
+
+            val deviceName = device.name ?: "HUAWEI FreeBuds 5i"
+            _connectionState.value = ConnectionState.Connected(deviceName, device.address)
+            refreshPairedDevices()
+
+            // Request initial Info & Battery
+            queryDeviceInfo()
+            queryBattery()
+
+            // Start background polling to keep battery state live
+            startPolling()
+
+            // Receive Loop
+            try {
+                processIncomingStream(inputStream)
+            } catch (e: Exception) {
+                Log.w(TAG, "Stream reading finished or error: ${e.message}")
+            } finally {
+                disconnect()
+            }
+        }
+    }
+
+    private fun startPolling() {
+        pollingJob?.cancel()
+        pollingJob = coroutineScope.launch {
+            while (isActive && activeSocket?.isConnected == true) {
+                delay(6000)
+                queryBattery()
+            }
+        }
+    }
+
+    fun queryDeviceInfo() {
+        sendReadRequest(HuaweiSppProtocol.CMD_INFO, (0..31).toList())
+    }
+
+    fun queryBattery() {
+        sendReadRequest(HuaweiSppProtocol.CMD_BATTERY_READ, listOf(1, 2, 3))
+    }
+
+    private fun sendReadRequest(cmd: ByteArray, paramIds: List<Int>) {
+        coroutineScope.launch {
+            try {
+                val data = HuaweiSppProtocol.buildReadRequest(cmd, paramIds)
+                outputStream?.write(data)
+                outputStream?.flush()
+                Log.d(TAG, "TX Read -> ${data.joinToString(" ") { "%02X".format(it) }}")
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to send read request: ${e.message}")
+            }
+        }
+    }
+
+    private fun processIncomingStream(inputStream: InputStream) {
+        while (coroutineScope.isActive && activeSocket?.isConnected == true) {
+            val b = inputStream.read()
+            if (b == -1) throw IOException("End of stream reached")
+
+            if (b == 0x5A) { // 'Z' packet start
+                val lenBuf = ByteArray(2)
+                readExact(inputStream, lenBuf, 0, 2)
+                val length = ((lenBuf[0].toInt() and 0xFF) shl 8) or (lenBuf[1].toInt() and 0xFF)
+                if (length < 1 || length > 4096) continue
+
+                val rest = ByteArray(length + 2) // 1 service byte + body + 2 CRC bytes
+                readExact(inputStream, rest, 0, length + 2)
+
+                val fullPacket = ByteArray(3 + length + 2)
+                fullPacket[0] = 0x5A.toByte()
+                fullPacket[1] = lenBuf[0]
+                fullPacket[2] = lenBuf[1]
+                System.arraycopy(rest, 0, fullPacket, 3, rest.size)
+
+                val pkg = HuaweiSppProtocol.parsePackage(fullPacket)
+                if (pkg != null) {
+                    handleIncomingPackage(pkg)
+                } else {
+                    Log.w(TAG, "Received packet checksum or framing mismatch: ${fullPacket.joinToString("") { "%02x".format(it) }}")
+                }
+            }
+        }
+    }
+
+    private fun handleIncomingPackage(pkg: HuaweiPackage) {
+        val cmdHex = pkg.commandId.joinToString("") { "%02x".format(it) }
+        Log.d(TAG, "RX pkg cmd=$cmdHex, params=${pkg.parameters.keys}")
+
+        when {
+            // Battery Response or Notification
+            pkg.commandId.contentEquals(HuaweiSppProtocol.CMD_BATTERY_READ) ||
+            pkg.commandId.contentEquals(HuaweiSppProtocol.CMD_BATTERY_NOTIFY) -> {
+                parseBattery(pkg)
+            }
+            // Device Info Response
+            pkg.commandId.contentEquals(HuaweiSppProtocol.CMD_INFO) -> {
+                parseDeviceInfo(pkg)
+            }
+        }
+    }
+
+    private fun parseBattery(pkg: HuaweiPackage) {
+        var global: Int? = null
+        var left: Int? = null
+        var right: Int? = null
+        var case: Int? = null
+        var isLeftCharging = false
+        var isRightCharging = false
+        var isCaseCharging = false
+
+        // Param 1: global battery level
+        pkg.parameters[1]?.let { p1 ->
+            if (p1.isNotEmpty()) {
+                val lvl = p1[0].toInt() and 0xFF
+                if (lvl <= 100) global = lvl
+            }
+        }
+
+        // Param 2: left, right, case levels (3 bytes)
+        pkg.parameters[2]?.let { p2 ->
+            if (p2.size >= 3) {
+                val l = p2[0].toInt() and 0xFF
+                val r = p2[1].toInt() and 0xFF
+                val c = p2[2].toInt() and 0xFF
+                left = if (l <= 100) l else null
+                right = if (r <= 100) r else null
+                case = if (c <= 100) c else null
+            }
+        }
+
+        // Param 3: charging state flags
+        pkg.parameters[3]?.let { p3 ->
+            if (p3.size >= 3) {
+                isLeftCharging = (p3[0].toInt() and 0xFF) == 1
+                isRightCharging = (p3[1].toInt() and 0xFF) == 1
+                isCaseCharging = (p3[2].toInt() and 0xFF) == 1
+            } else if (p3.isNotEmpty()) {
+                val chargingAny = p3.any { it.toInt() == 1 }
+                isLeftCharging = chargingAny
+                isRightCharging = chargingAny
+                isCaseCharging = chargingAny
+            }
+        }
+
+        _batteryState.update { current ->
+            current.copy(
+                leftLevel = left ?: current.leftLevel,
+                rightLevel = right ?: current.rightLevel,
+                caseLevel = case ?: current.caseLevel,
+                leftCharging = isLeftCharging,
+                rightCharging = isRightCharging,
+                caseCharging = isCaseCharging,
+                globalLevel = global ?: current.globalLevel
+            )
+        }
+        Log.d(TAG, "Updated battery: L=$left% (chg=$isLeftCharging), R=$right% (chg=$isRightCharging), Case=$case% (chg=$isCaseCharging)")
+    }
+
+    private fun parseDeviceInfo(pkg: HuaweiPackage) {
+        val hwVer = pkg.getParamString(3)
+        val swVer = pkg.getParamString(7)
+        val sn = pkg.getParamString(9)
+        val submodel = pkg.getParamString(10)
+        val model = pkg.getParamString(15)
+
+        // Param 24: per-earphone serial numbers (e.g. "L-xxxx,R-yyyy")
+        var leftSn = ""
+        var rightSn = ""
+        pkg.getParamString(24)?.let { pair ->
+            val parts = pair.split(",")
+            for (p in parts) {
+                val trimmed = p.trim()
+                if (trimmed.startsWith("L-")) leftSn = trimmed.substring(2)
+                if (trimmed.startsWith("R-")) rightSn = trimmed.substring(2)
+            }
+        }
+
+        val color = DeviceColor.fromSubmodel(submodel)
+        _deviceColor.value = color
+
+        val mac = findTargetDevice()?.address ?: ""
+
+        _deviceInfo.value = DeviceInfo(
+            isLoaded = true,
+            modelName = "HUAWEI FreeBuds 5i",
+            modelCode = model ?: "",
+            submodelCode = submodel ?: "",
+            colorName = color.colorName,
+            firmwareVersion = swVer ?: "",
+            hardwareVersion = hwVer ?: "",
+            serialNumber = sn ?: "",
+            leftSerial = leftSn,
+            rightSerial = rightSn,
+            macAddress = mac
+        )
+        refreshPairedDevices()
+        Log.d(TAG, "Updated device info: model=$model, submodel=$submodel (${color.colorName}), fw=$swVer, hw=$hwVer, sn=$sn")
+    }
+
+    private fun readExact(inputStream: InputStream, buffer: ByteArray, offset: Int, length: Int) {
+        var totalRead = 0
+        while (totalRead < length) {
+            val read = inputStream.read(buffer, offset + totalRead, length - totalRead)
+            if (read == -1) throw IOException("End of stream while reading payload")
+            totalRead += read
+        }
+    }
+
+    private fun disconnectInternal(keepInfo: Boolean = false) {
+        pollingJob?.cancel()
+        pollingJob = null
+        connectionJob?.cancel()
+        connectionJob = null
+
+        try {
+            outputStream?.close()
+        } catch (_: Exception) {}
+        outputStream = null
+
+        try {
+            activeSocket?.close()
+        } catch (_: Exception) {}
+        activeSocket = null
+
+        if (!keepInfo) {
+            _batteryState.value = BatteryState()
+            _deviceInfo.value = DeviceInfo(isLoaded = false)
+        }
+        _connectionState.value = ConnectionState.Disconnected
+        refreshPairedDevices()
+        Log.d(TAG, "Disconnected (keepInfo=$keepInfo)")
+    }
+
+    fun disconnect() {
+        disconnectInternal(keepInfo = false)
+    }
+
+    fun release() {
+        try {
+            context.unregisterReceiver(bluetoothReceiver)
+        } catch (_: Exception) {}
+        disconnect()
+        coroutineScope.cancel()
+    }
+}
