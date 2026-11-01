@@ -548,6 +548,7 @@ fun DeviceDetailsScreen(
     val ancState by freeBudsManager.ancState.collectAsState()
     val dualConnectState by freeBudsManager.dualConnectState.collectAsState()
     val autoPauseEnabled by freeBudsManager.autoPauseState.collectAsState()
+    val lowLatencyEnabled by freeBudsManager.lowLatencyState.collectAsState()
     val soundState by freeBudsManager.soundState.collectAsState()
 
     val isConnected = connectionState is ConnectionState.Connected
@@ -893,6 +894,23 @@ fun DeviceDetailsScreen(
                             Switch(
                                 checked = autoPauseEnabled,
                                 onCheckedChange = { freeBudsManager.setAutoPause(it) }
+                            )
+                        }
+                    )
+
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    )
+
+                    StockMoreControlRow(
+                        drawableRes = R.drawable.gs_spark_vd_theme_40,
+                        title = "Low-latency audio",
+                        subtitle = "Reduces audio delay for gaming and video • Applies to current session only",
+                        trailing = {
+                            Switch(
+                                checked = lowLatencyEnabled,
+                                onCheckedChange = { freeBudsManager.setLowLatency(it) }
                             )
                         }
                     )

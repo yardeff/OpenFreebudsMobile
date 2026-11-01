@@ -54,6 +54,9 @@ class FreeBudsManager(private val context: Context) {
     private val _autoPauseState = MutableStateFlow(true)
     val autoPauseState: StateFlow<Boolean> = _autoPauseState.asStateFlow()
 
+    private val _lowLatencyState = MutableStateFlow(false)
+    val lowLatencyState: StateFlow<Boolean> = _lowLatencyState.asStateFlow()
+
     private val _gesturesState = MutableStateFlow(GesturesState())
     val gesturesState: StateFlow<GesturesState> = _gesturesState.asStateFlow()
 
@@ -270,6 +273,7 @@ class FreeBudsManager(private val context: Context) {
             queryAnc()
             queryDualConnect()
             queryAutoPause()
+            queryLowLatency()
             queryGestures()
             querySoundSettings()
 
@@ -367,6 +371,30 @@ class FreeBudsManager(private val context: Context) {
                 queryAutoPause()
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to set auto-pause: ${e.message}")
+            }
+        }
+    }
+
+    fun queryLowLatency() {
+        sendReadRequest(HuaweiSppProtocol.CMD_LOW_LATENCY, listOf(2))
+    }
+
+    fun setLowLatency(enabled: Boolean) {
+        coroutineScope.launch {
+            try {
+                val data = byteArrayOf(if (enabled) 1 else 0)
+                val pkg = HuaweiSppProtocol.buildPackage(
+                    HuaweiSppProtocol.CMD_LOW_LATENCY,
+                    listOf(Pair(1, data))
+                )
+                outputStream?.write(pkg)
+                outputStream?.flush()
+                _lowLatencyState.value = enabled
+                Log.d(TAG, "TX LowLatency write: $enabled")
+                delay(300)
+                queryLowLatency()
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to set low latency: ${e.message}")
             }
         }
     }
@@ -760,6 +788,15 @@ class FreeBudsManager(private val context: Context) {
                     Log.d(TAG, "Parsed AutoPause: $enabled")
                 }
             }
+            // Low-latency mode
+            pkg.commandId.contentEquals(HuaweiSppProtocol.CMD_LOW_LATENCY) -> {
+                val p = pkg.parameters[2] ?: pkg.parameters[1]
+                if (p != null && p.isNotEmpty()) {
+                    val enabled = (p[0].toInt() and 0xFF) == 1
+                    _lowLatencyState.value = enabled
+                    Log.d(TAG, "Parsed LowLatency: $enabled")
+                }
+            }
             // Gestures
             pkg.commandId.contentEquals(HuaweiSppProtocol.CMD_DUAL_TAP_READ) -> {
                 val p1 = pkg.parameters[1]
@@ -970,6 +1007,7 @@ class FreeBudsManager(private val context: Context) {
         if (!keepInfo) {
             _batteryState.value = BatteryState()
             _deviceInfo.value = DeviceInfo(isLoaded = false)
+            _lowLatencyState.value = false
         }
         _connectionState.value = ConnectionState.Disconnected
         refreshPairedDevices()

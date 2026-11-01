@@ -30,6 +30,7 @@ object HuaweiSppProtocol {
     val CMD_LONG_TAP_SPLIT_WRITE_ANC = byteArrayOf(0x2B.toByte(), 0x18.toByte())
     val CMD_SWIPE_READ = byteArrayOf(0x2B.toByte(), 0x1F.toByte())
     val CMD_SWIPE_WRITE = byteArrayOf(0x2B.toByte(), 0x1E.toByte())
+    val CMD_LOW_LATENCY = byteArrayOf(0x2B.toByte(), 0x6C.toByte())
     val CMD_EQ_WRITE = byteArrayOf(0x2B.toByte(), 0x49.toByte())
     val CMD_EQ_READ = byteArrayOf(0x2B.toByte(), 0x4A.toByte())
     val CMD_SOUND_QUALITY_WRITE = byteArrayOf(0x2B.toByte(), 0xA2.toByte())
