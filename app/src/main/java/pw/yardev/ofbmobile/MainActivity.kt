@@ -291,11 +291,10 @@ fun DeviceHomeCard(
     val baseBgColor = if (isDark) Color(0xFF1E2025) else Color(0xFFE8EAF0)
 
     // Realistic upward luminous glow colors (intense bright light shining from bottom up)
-    val glowColor = if (isConnected) {
-        if (isDark) Color(0xFF3E4556) else Color(0xFFB5BDCE)
+    val glowColor = if (isDark) {
+        if (isConnected) Color(0xFF3366E6) else Color(0xFF2B58CA)
     } else {
-        // Bright radiant electric periwinkle/blue glow
-        if (isDark) Color(0xFF2F5FD8) else Color(0xFF4872E6)
+        if (isConnected) Color(0xFF436EE8) else Color(0xFF4C75E6)
     }
 
     Box(
@@ -312,8 +311,8 @@ fun DeviceHomeCard(
                 val radius = size.height * 0.95f
                 val glowBrush = Brush.radialGradient(
                     0.0f to glowColor,
-                    0.35f to glowColor.copy(alpha = 0.92f),
-                    0.65f to glowColor.copy(alpha = 0.45f),
+                    0.35f to glowColor.copy(alpha = if (isConnected) 0.95f else 0.88f),
+                    0.65f to glowColor.copy(alpha = if (isConnected) 0.50f else 0.42f),
                     0.88f to glowColor.copy(alpha = 0.12f),
                     1.0f to Color.Transparent,
                     center = center,
