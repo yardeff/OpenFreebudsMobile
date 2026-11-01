@@ -20,6 +20,16 @@ object HuaweiSppProtocol {
     val CMD_DUAL_CONNECT_CHANGE_EVENT = byteArrayOf(0x2B.toByte(), 0x36.toByte())
     val CMD_AUTO_PAUSE_READ = byteArrayOf(0x2B.toByte(), 0x11.toByte())
     val CMD_AUTO_PAUSE_WRITE = byteArrayOf(0x2B.toByte(), 0x10.toByte())
+    val CMD_DUAL_TAP_READ = byteArrayOf(0x01, 0x20)
+    val CMD_DUAL_TAP_WRITE = byteArrayOf(0x01, 0x1F)
+    val CMD_TRIPLE_TAP_READ = byteArrayOf(0x01, 0x26)
+    val CMD_TRIPLE_TAP_WRITE = byteArrayOf(0x01, 0x25)
+    val CMD_LONG_TAP_SPLIT_READ_BASE = byteArrayOf(0x2B.toByte(), 0x17.toByte())
+    val CMD_LONG_TAP_SPLIT_WRITE_BASE = byteArrayOf(0x2B.toByte(), 0x16.toByte())
+    val CMD_LONG_TAP_SPLIT_READ_ANC = byteArrayOf(0x2B.toByte(), 0x19.toByte())
+    val CMD_LONG_TAP_SPLIT_WRITE_ANC = byteArrayOf(0x2B.toByte(), 0x18.toByte())
+    val CMD_SWIPE_READ = byteArrayOf(0x2B.toByte(), 0x1F.toByte())
+    val CMD_SWIPE_WRITE = byteArrayOf(0x2B.toByte(), 0x1E.toByte())
 
     /**
      * Compute CRC16 XMODEM (poly 0x1021, init 0x0000)

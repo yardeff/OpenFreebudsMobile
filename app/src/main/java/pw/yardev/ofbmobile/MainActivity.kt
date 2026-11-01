@@ -52,7 +52,12 @@ sealed interface Screen {
     data object Home : Screen
     data class Details(val device: PairedBudDevice) : Screen
     data class Multipoint(val device: PairedBudDevice) : Screen
+    data class Gestures(val device: PairedBudDevice) : Screen
     data class AboutDevice(val device: PairedBudDevice) : Screen
+}
+
+enum class EarbudSide {
+    LEFT, RIGHT
 }
 
 class MainActivity : ComponentActivity() {
@@ -155,6 +160,9 @@ fun MainAppNavigation(freeBudsManager: FreeBudsManager) {
                 onOpenMultipoint = {
                     currentScreen = Screen.Multipoint(s.device)
                 },
+                onOpenGestures = {
+                    currentScreen = Screen.Gestures(s.device)
+                },
                 onOpenAboutDevice = {
                     currentScreen = Screen.AboutDevice(s.device)
                 },
@@ -170,6 +178,18 @@ fun MainAppNavigation(freeBudsManager: FreeBudsManager) {
                 currentScreen = Screen.Details(s.device)
             }
             MultipointScreen(
+                device = s.device,
+                freeBudsManager = freeBudsManager,
+                onBack = {
+                    currentScreen = Screen.Details(s.device)
+                }
+            )
+        }
+        is Screen.Gestures -> {
+            BackHandler {
+                currentScreen = Screen.Details(s.device)
+            }
+            GesturesScreen(
                 device = s.device,
                 freeBudsManager = freeBudsManager,
                 onBack = {
@@ -444,6 +464,7 @@ fun DeviceDetailsScreen(
     freeBudsManager: FreeBudsManager,
     onBack: () -> Unit,
     onOpenMultipoint: () -> Unit,
+    onOpenGestures: () -> Unit,
     onOpenAboutDevice: () -> Unit,
     onRequestPermission: () -> Unit = {}
 ) {
@@ -810,6 +831,26 @@ fun DeviceDetailsScreen(
                         modifier = Modifier.padding(horizontal = 16.dp)
                     )
 
+                    StockMoreControlRow(
+                        drawableRes = R.drawable.gs_touch_app_vd_theme_24,
+                        title = "Gestures",
+                        subtitle = "Double-tap, triple-tap, touch & hold, swipe",
+                        onClick = onOpenGestures,
+                        trailing = {
+                            Icon(
+                                painter = painterResource(id = R.drawable.gs_chevron_right_vd_theme_24),
+                                contentDescription = null,
+                                tint = onSurfaceVariantColor,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    )
+
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    )
+
                     val is4i = device.modelKey.contains("4i", ignoreCase = true)
                     val activeDcCount = dualConnectState.devices.count { it.isConnected }
                     val multipointSubtitle = when {
@@ -1159,172 +1200,618 @@ fun DualConnectDeviceRow(
     val greenColor = Color(0xFF34A853)
     val primaryColor = MaterialTheme.colorScheme.primary
 
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 18.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(horizontal = 18.dp, vertical = 14.dp)
     ) {
-        Icon(
-            painter = painterResource(
-                id = if (isConnected) R.drawable.gs_bluetooth_connected_vd_theme_24 else R.drawable.gs_bluetooth_vd_theme_48
-            ),
-            contentDescription = null,
-            tint = if (isConnected) primaryColor else onSurfaceVariantColor,
-            modifier = Modifier.size(24.dp)
-        )
-
-        Spacer(modifier = Modifier.width(16.dp))
-
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = device.name.ifBlank { "Bluetooth Device" },
-                style = MaterialTheme.typography.bodyMedium.copy(
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 15.sp,
-                    color = onSurfaceColor
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                painter = painterResource(
+                    id = if (isConnected) R.drawable.gs_bluetooth_connected_vd_theme_24 else R.drawable.gs_bluetooth_vd_theme_48
                 ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                contentDescription = null,
+                tint = if (isConnected) primaryColor else onSurfaceVariantColor,
+                modifier = Modifier.size(24.dp)
             )
 
-            Text(
-                text = formatMac(device.mac),
-                style = MaterialTheme.typography.bodySmall.copy(
-                    fontSize = 12.sp,
-                    color = onSurfaceVariantColor
-                ),
-                maxLines = 1,
-                modifier = Modifier.padding(top = 2.dp)
-            )
+            Spacer(modifier = Modifier.width(14.dp))
 
-            if (device.isPlaying || device.isPreferred) {
-                Row(
-                    modifier = Modifier.padding(top = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    if (device.isPlaying) {
-                        Surface(
-                            color = greenColor.copy(alpha = 0.15f),
-                            shape = RoundedCornerShape(6.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.5.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    painter = painterResource(id = R.drawable.gs_graphic_eq_vd_theme_24),
-                                    contentDescription = null,
-                                    tint = greenColor,
-                                    modifier = Modifier.size(13.dp)
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = "Playing",
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 11.sp,
-                                        color = greenColor
-                                    )
-                                )
-                            }
-                        }
-                    }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = device.name.ifBlank { "Bluetooth Device" },
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 15.sp,
+                        color = onSurfaceColor
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
 
-                    if (device.isPreferred) {
-                        Surface(
-                            color = primaryColor.copy(alpha = 0.15f),
-                            shape = RoundedCornerShape(6.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.5.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    painter = painterResource(id = R.drawable.gs_check_circle_vd_theme_24),
-                                    contentDescription = null,
-                                    tint = primaryColor,
-                                    modifier = Modifier.size(13.dp)
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = "Primary",
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 11.sp,
-                                        color = primaryColor
-                                    )
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.width(8.dp))
-
-        if (isConnected) {
-            FilledTonalButton(
-                onClick = onDisconnect,
-                modifier = Modifier.height(34.dp),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                shape = RoundedCornerShape(17.dp)
-            ) {
-                Text("Disconnect", fontSize = 12.sp)
-            }
-        } else {
-            Button(
-                onClick = onConnect,
-                modifier = Modifier.height(34.dp),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                shape = RoundedCornerShape(17.dp)
-            ) {
-                Text("Connect", fontSize = 12.sp)
-            }
-        }
-
-        Box {
-            IconButton(
-                onClick = { menuExpanded = true },
-                modifier = Modifier.size(36.dp)
-            ) {
-                Icon(
-                    painter = painterResource(id = R.drawable.gs_more_vert_vd_theme_24),
-                    contentDescription = "Options",
-                    tint = onSurfaceVariantColor,
-                    modifier = Modifier.size(20.dp)
+                Text(
+                    text = formatMac(device.mac),
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontSize = 12.sp,
+                        color = onSurfaceVariantColor
+                    ),
+                    maxLines = 1,
+                    modifier = Modifier.padding(top = 2.dp)
                 )
             }
 
-            DropdownMenu(
-                expanded = menuExpanded,
-                onDismissRequest = { menuExpanded = false }
+            Spacer(modifier = Modifier.width(8.dp))
+
+            if (isConnected) {
+                FilledTonalButton(
+                    onClick = onDisconnect,
+                    modifier = Modifier.height(34.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                    shape = RoundedCornerShape(17.dp)
+                ) {
+                    Text("Disconnect", fontSize = 12.sp)
+                }
+            } else {
+                Button(
+                    onClick = onConnect,
+                    modifier = Modifier.height(34.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                    shape = RoundedCornerShape(17.dp)
+                ) {
+                    Text("Connect", fontSize = 12.sp)
+                }
+            }
+
+            Box {
+                IconButton(
+                    onClick = { menuExpanded = true },
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.gs_more_vert_vd_theme_24),
+                        contentDescription = "Options",
+                        tint = onSurfaceVariantColor,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+
+                DropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false }
+                ) {
+                    if (!device.isPreferred) {
+                        DropdownMenuItem(
+                            text = { Text("Set as primary") },
+                            onClick = {
+                                menuExpanded = false
+                                onSetPreferred()
+                            }
+                        )
+                    }
+                    if (isConnected) {
+                        DropdownMenuItem(
+                            text = { Text("Disconnect") },
+                            onClick = {
+                                menuExpanded = false
+                                onDisconnect()
+                            }
+                        )
+                    }
+                    DropdownMenuItem(
+                        text = { Text("Forget device", color = MaterialTheme.colorScheme.error) },
+                        onClick = {
+                            menuExpanded = false
+                            onUnpair()
+                        }
+                    )
+                }
+            }
+        }
+
+        if (device.isPlaying || device.isPreferred) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp, start = 38.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                if (!device.isPreferred) {
-                    DropdownMenuItem(
-                        text = { Text("Set as primary") },
-                        onClick = {
-                            menuExpanded = false
-                            onSetPreferred()
+                if (device.isPlaying) {
+                    Surface(
+                        color = greenColor.copy(alpha = 0.15f),
+                        shape = RoundedCornerShape(6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.gs_graphic_eq_vd_theme_24),
+                                contentDescription = null,
+                                tint = greenColor,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "Playing",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 11.sp,
+                                    color = greenColor
+                                ),
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+                }
+
+                if (device.isPreferred) {
+                    Surface(
+                        color = primaryColor.copy(alpha = 0.15f),
+                        shape = RoundedCornerShape(6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.gs_check_circle_vd_theme_24),
+                                contentDescription = null,
+                                tint = primaryColor,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "Primary",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 11.sp,
+                                    color = primaryColor
+                                ),
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Screen 4: Controls and Gestures Screen
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun GesturesScreen(
+    device: PairedBudDevice,
+    freeBudsManager: FreeBudsManager,
+    onBack: () -> Unit
+) {
+    val gesturesState by freeBudsManager.gesturesState.collectAsState()
+    val deviceColor by freeBudsManager.deviceColor.collectAsState()
+    val isDark = isSystemInDarkTheme()
+
+    var selectedEarbud by remember { mutableStateOf(EarbudSide.LEFT) }
+    var dialogActionType by remember { mutableStateOf<String?>(null) }
+
+    val backgroundColor = MaterialTheme.colorScheme.background
+    val surfaceContainer = MaterialTheme.colorScheme.surfaceContainer
+    val surfaceContainerHigh = MaterialTheme.colorScheme.surfaceContainerHigh
+    val onSurfaceColor = MaterialTheme.colorScheme.onSurface
+    val onSurfaceVariantColor = MaterialTheme.colorScheme.onSurfaceVariant
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                navigationIcon = {
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier
+                            .padding(start = 8.dp)
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(surfaceContainerHigh)
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.gs_arrow_back_vd_theme_24),
+                            contentDescription = "Back",
+                            modifier = Modifier.size(22.dp),
+                            tint = onSurfaceColor
+                        )
+                    }
+                },
+                title = {
+                    Text(
+                        text = "Gestures",
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 22.sp,
+                            color = onSurfaceColor
+                        ),
+                        modifier = Modifier.padding(start = 6.dp)
+                    )
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = backgroundColor)
+            )
+        },
+        containerColor = backgroundColor
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // 1. Earbud Selector Block (Like ANC mode buttons)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                EarbudSelectorCard(
+                    modifier = Modifier.weight(1f),
+                    title = "Left earbud",
+                    imageRes = deviceColor.leftRes,
+                    isSelected = selectedEarbud == EarbudSide.LEFT,
+                    onClick = { selectedEarbud = EarbudSide.LEFT }
+                )
+                EarbudSelectorCard(
+                    modifier = Modifier.weight(1f),
+                    title = "Right earbud",
+                    imageRes = deviceColor.rightRes,
+                    isSelected = selectedEarbud == EarbudSide.RIGHT,
+                    onClick = { selectedEarbud = EarbudSide.RIGHT }
+                )
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            // 2. Per-Earbud Gestures Section (Changes based on Left / Right selection)
+            val isLeft = selectedEarbud == EarbudSide.LEFT
+            Text(
+                text = if (isLeft) "Left earbud gestures" else "Right earbud gestures",
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = onSurfaceVariantColor
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp)
+            )
+
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(containerColor = surfaceContainer),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    val doubleCode = if (isLeft) gesturesState.doubleTapLeft else gesturesState.doubleTapRight
+                    val doubleAction = DoubleTapAction.fromCode(doubleCode)
+                    StockMoreControlRow(
+                        drawableRes = R.drawable.gs_touch_double_vd_theme_24,
+                        title = "Double-tap",
+                        subtitle = doubleAction.title,
+                        onClick = { dialogActionType = "double" },
+                        trailing = {
+                            Icon(
+                                painter = painterResource(id = R.drawable.gs_chevron_right_vd_theme_24),
+                                contentDescription = null,
+                                tint = onSurfaceVariantColor,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    )
+
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    )
+
+                    val tripleCode = if (isLeft) gesturesState.tripleTapLeft else gesturesState.tripleTapRight
+                    val tripleAction = TripleTapAction.fromCode(tripleCode)
+                    StockMoreControlRow(
+                        drawableRes = R.drawable.gs_touch_triple_vd_theme_24,
+                        title = "Triple-tap",
+                        subtitle = tripleAction.title,
+                        onClick = { dialogActionType = "triple" },
+                        trailing = {
+                            Icon(
+                                painter = painterResource(id = R.drawable.gs_chevron_right_vd_theme_24),
+                                contentDescription = null,
+                                tint = onSurfaceVariantColor,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    )
+
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    )
+
+                    val longCode = if (isLeft) gesturesState.longTapLeft else gesturesState.longTapRight
+                    val longAction = LongTapAction.fromCode(longCode)
+                    StockMoreControlRow(
+                        drawableRes = R.drawable.gs_touch_long_vd_theme_24,
+                        title = "Touch & hold",
+                        subtitle = longAction.title,
+                        onClick = { dialogActionType = "long" },
+                        trailing = {
+                            Icon(
+                                painter = painterResource(id = R.drawable.gs_chevron_right_vd_theme_24),
+                                contentDescription = null,
+                                tint = onSurfaceVariantColor,
+                                modifier = Modifier.size(20.dp)
+                            )
                         }
                     )
                 }
-                if (isConnected) {
-                    DropdownMenuItem(
-                        text = { Text("Disconnect") },
-                        onClick = {
-                            menuExpanded = false
-                            onDisconnect()
+            }
+
+            Spacer(modifier = Modifier.height(28.dp))
+
+            // 3. Shared Controls Section (Общие настройки)
+            Text(
+                text = "Shared controls",
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = onSurfaceVariantColor
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp)
+            )
+
+            // ANC Cycle Modes Checkbox Card (Exactly like user screenshot 1 / Pixel Buds)
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(containerColor = surfaceContainer),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 8.dp)
+                ) {
+                    val ancCycle = gesturesState.ancCycleCode
+                    val isAncChecked = ancCycle in listOf(1, 2, 3)
+                    val isOffChecked = ancCycle in listOf(1, 2, 4)
+                    val isAwarenessChecked = ancCycle in listOf(2, 3, 4)
+
+                    fun updateCycle(newAnc: Boolean, newOff: Boolean, newAwareness: Boolean) {
+                        val count = (if (newAnc) 1 else 0) + (if (newOff) 1 else 0) + (if (newAwareness) 1 else 0)
+                        if (count < 2) return
+
+                        val targetCode = when {
+                            newAnc && newOff && newAwareness -> 2
+                            newAnc && newOff -> 1
+                            newAnc && newAwareness -> 3
+                            newOff && newAwareness -> 4
+                            else -> 2
                         }
+                        freeBudsManager.setAncCycleCode(targetCode)
+                    }
+
+                    // 1. Noise cancellation checkbox
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { updateCycle(!isAncChecked, isOffChecked, isAwarenessChecked) }
+                            .padding(horizontal = 20.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.gs_noise_control_on_vd_theme_24),
+                            contentDescription = null,
+                            tint = onSurfaceColor,
+                            modifier = Modifier.size(24.dp)
+                        )
+                        Spacer(modifier = Modifier.width(16.dp))
+                        Text(
+                            text = "Noise cancellation",
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 15.sp,
+                                color = onSurfaceColor
+                            ),
+                            modifier = Modifier.weight(1f)
+                        )
+                        Checkbox(
+                            checked = isAncChecked,
+                            onCheckedChange = { updateCycle(it, isOffChecked, isAwarenessChecked) }
+                        )
+                    }
+
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    )
+
+                    // 2. Off checkbox
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { updateCycle(isAncChecked, !isOffChecked, isAwarenessChecked) }
+                            .padding(horizontal = 20.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.gs_noise_control_off_vd_theme_24),
+                            contentDescription = null,
+                            tint = onSurfaceColor,
+                            modifier = Modifier.size(24.dp)
+                        )
+                        Spacer(modifier = Modifier.width(16.dp))
+                        Text(
+                            text = "Off",
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 15.sp,
+                                color = onSurfaceColor
+                            ),
+                            modifier = Modifier.weight(1f)
+                        )
+                        Checkbox(
+                            checked = isOffChecked,
+                            onCheckedChange = { updateCycle(isAncChecked, it, isAwarenessChecked) }
+                        )
+                    }
+
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    )
+
+                    // 3. Awareness / Transparency checkbox
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { updateCycle(isAncChecked, isOffChecked, !isAwarenessChecked) }
+                            .padding(horizontal = 20.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.gs_noise_aware_vd_theme_24),
+                            contentDescription = null,
+                            tint = onSurfaceColor,
+                            modifier = Modifier.size(24.dp)
+                        )
+                        Spacer(modifier = Modifier.width(16.dp))
+                        Text(
+                            text = "Awareness",
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 15.sp,
+                                color = onSurfaceColor
+                            ),
+                            modifier = Modifier.weight(1f)
+                        )
+                        Checkbox(
+                            checked = isAwarenessChecked,
+                            onCheckedChange = { updateCycle(isAncChecked, isOffChecked, it) }
+                        )
+                    }
+                }
+            }
+
+            Text(
+                text = "Press and hold to cycle between the selected active noise control modes",
+                style = MaterialTheme.typography.bodySmall.copy(
+                    fontSize = 12.sp,
+                    color = onSurfaceVariantColor,
+                    lineHeight = 16.sp
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp, start = 8.dp, end = 8.dp)
+            )
+
+            Spacer(modifier = Modifier.height(20.dp))
+
+            // Swipe on stem card
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(containerColor = surfaceContainer),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+            ) {
+                StockMoreControlRow(
+                    drawableRes = R.drawable.gs_swipe_left_vd_theme_24,
+                    title = "Swipe for volume",
+                    subtitle = "Slide finger up or down on earbud stem to adjust volume",
+                    trailing = {
+                        Switch(
+                            checked = gesturesState.swipeGesture == 0,
+                            onCheckedChange = { freeBudsManager.setSwipe(it) }
+                        )
+                    }
+                )
+            }
+
+            Spacer(modifier = Modifier.height(20.dp))
+
+            // In-call gestures summary card
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(containerColor = surfaceContainer),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    StockMoreControlRow(
+                        drawableRes = R.drawable.gs_call_vd_theme_24,
+                        title = "Double-tap in call",
+                        subtitle = "Answer or end phone call"
+                    )
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    )
+                    StockMoreControlRow(
+                        drawableRes = R.drawable.gs_touch_long_vd_theme_24,
+                        title = "Touch & hold in call",
+                        subtitle = "Reject incoming call"
                     )
                 }
-                DropdownMenuItem(
-                    text = { Text("Forget device", color = MaterialTheme.colorScheme.error) },
-                    onClick = {
-                        menuExpanded = false
-                        onUnpair()
+            }
+
+            Spacer(modifier = Modifier.height(48.dp))
+        }
+    }
+
+    // Modal dialog for selecting gesture action
+    if (dialogActionType != null) {
+        val isLeft = selectedEarbud == EarbudSide.LEFT
+        when (dialogActionType) {
+            "double" -> {
+                val current = DoubleTapAction.fromCode(if (isLeft) gesturesState.doubleTapLeft else gesturesState.doubleTapRight)
+                GestureOptionSelectionDialog(
+                    title = "Double-tap action",
+                    options = DoubleTapAction.entries.map { it.title to it },
+                    selectedOption = current,
+                    onDismiss = { dialogActionType = null },
+                    onSelect = { action ->
+                        dialogActionType = null
+                        freeBudsManager.setDoubleTap(isLeft, action.code)
+                    }
+                )
+            }
+            "triple" -> {
+                val current = TripleTapAction.fromCode(if (isLeft) gesturesState.tripleTapLeft else gesturesState.tripleTapRight)
+                GestureOptionSelectionDialog(
+                    title = "Triple-tap action",
+                    options = TripleTapAction.entries.map { it.title to it },
+                    selectedOption = current,
+                    onDismiss = { dialogActionType = null },
+                    onSelect = { action ->
+                        dialogActionType = null
+                        freeBudsManager.setTripleTap(isLeft, action.code)
+                    }
+                )
+            }
+            "long" -> {
+                val current = LongTapAction.fromCode(if (isLeft) gesturesState.longTapLeft else gesturesState.longTapRight)
+                GestureOptionSelectionDialog(
+                    title = "Touch & hold action",
+                    options = LongTapAction.entries.map { it.title to it },
+                    selectedOption = current,
+                    onDismiss = { dialogActionType = null },
+                    onSelect = { action ->
+                        dialogActionType = null
+                        freeBudsManager.setLongTap(isLeft, action.code)
                     }
                 )
             }
@@ -1332,8 +1819,116 @@ fun DualConnectDeviceRow(
     }
 }
 
+@Composable
+fun EarbudSelectorCard(
+    modifier: Modifier = Modifier,
+    title: String,
+    imageRes: Int,
+    isSelected: Boolean,
+    onClick: () -> Unit
+) {
+    val containerColor = if (isSelected) {
+        MaterialTheme.colorScheme.primaryContainer
+    } else {
+        MaterialTheme.colorScheme.surfaceContainer
+    }
+    val contentColor = if (isSelected) {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    } else {
+        MaterialTheme.colorScheme.onSurface
+    }
+
+    Card(
+        modifier = modifier
+            .height(84.dp)
+            .clickable { onClick() },
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = containerColor),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Image(
+                painter = painterResource(id = imageRes),
+                contentDescription = title,
+                modifier = Modifier.size(46.dp),
+                contentScale = ContentScale.Fit
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                    fontSize = 16.sp,
+                    color = contentColor
+                )
+            )
+        }
+    }
+}
+
+@Composable
+fun <T> GestureOptionSelectionDialog(
+    title: String,
+    options: List<Pair<String, T>>,
+    selectedOption: T,
+    onDismiss: () -> Unit,
+    onSelect: (T) -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 20.sp
+                )
+            )
+        },
+        text = {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                options.forEach { (label, option) ->
+                    val isSelected = option == selectedOption
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { onSelect(option) }
+                            .padding(vertical = 12.dp, horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(
+                            selected = isSelected,
+                            onClick = { onSelect(option) }
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.bodyLarge.copy(
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        }
+    )
+}
+
 /**
- * Screen 4: Dedicated About Device Screen
+ * Screen 5: Dedicated About Device Screen
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

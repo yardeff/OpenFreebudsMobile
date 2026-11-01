@@ -34,6 +34,51 @@ data class DualConnectState(
     val preferredMac: String = ""
 )
 
+data class GesturesState(
+    val doubleTapLeft: Int = 1,
+    val doubleTapRight: Int = 1,
+    val doubleTapInCall: Int = 0,
+    val tripleTapLeft: Int = 2,
+    val tripleTapRight: Int = 2,
+    val longTapLeft: Int = 10,
+    val longTapRight: Int = 10,
+    val longTapInCall: Int = 0,
+    val ancCycleCode: Int = 2,
+    val swipeGesture: Int = 0
+)
+
+enum class DoubleTapAction(val code: Int, val title: String) {
+    PLAY_PAUSE(1, "Play / Pause"),
+    NEXT_TRACK(2, "Next track"),
+    PREV_TRACK(7, "Previous track"),
+    VOICE_ASSISTANT(0, "Voice assistant"),
+    OFF(-1, "None");
+
+    companion object {
+        fun fromCode(code: Int): DoubleTapAction = entries.firstOrNull { it.code == code } ?: PLAY_PAUSE
+    }
+}
+
+enum class TripleTapAction(val code: Int, val title: String) {
+    NEXT_TRACK(2, "Next track"),
+    PREV_TRACK(7, "Previous track"),
+    OFF(-1, "None");
+
+    companion object {
+        fun fromCode(code: Int): TripleTapAction = entries.firstOrNull { it.code == code } ?: NEXT_TRACK
+    }
+}
+
+enum class LongTapAction(val code: Int, val title: String) {
+    SWITCH_ANC(10, "Noise control"),
+    VOICE_ASSISTANT(0, "Voice assistant"),
+    OFF(-1, "None");
+
+    companion object {
+        fun fromCode(code: Int): LongTapAction = entries.firstOrNull { it.code == code } ?: SWITCH_ANC
+    }
+}
+
 data class DeviceInfo(
     val isLoaded: Boolean = false,
     val modelName: String = "",

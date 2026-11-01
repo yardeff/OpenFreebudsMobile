@@ -54,6 +54,9 @@ class FreeBudsManager(private val context: Context) {
     private val _autoPauseState = MutableStateFlow(true)
     val autoPauseState: StateFlow<Boolean> = _autoPauseState.asStateFlow()
 
+    private val _gesturesState = MutableStateFlow(GesturesState())
+    val gesturesState: StateFlow<GesturesState> = _gesturesState.asStateFlow()
+
     private val pendingDualConnectDevices = mutableMapOf<Int, DualConnectDevice>()
     private var dualConnectExpectedCount = 0
 
@@ -258,12 +261,13 @@ class FreeBudsManager(private val context: Context) {
             _connectionState.value = ConnectionState.Connected(deviceName, device.address)
             refreshPairedDevices()
 
-            // Request initial Info & Battery & ANC & DualConnect & AutoPause
+            // Request initial Info & Battery & ANC & DualConnect & AutoPause & Gestures
             queryDeviceInfo()
             queryBattery()
             queryAnc()
             queryDualConnect()
             queryAutoPause()
+            queryGestures()
 
             // Start background polling to keep battery state live
             startPolling()
@@ -359,6 +363,114 @@ class FreeBudsManager(private val context: Context) {
                 queryAutoPause()
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to set auto-pause: ${e.message}")
+            }
+        }
+    }
+
+    fun queryGestures() {
+        sendReadRequest(HuaweiSppProtocol.CMD_DUAL_TAP_READ, listOf(1, 2, 4))
+        sendReadRequest(HuaweiSppProtocol.CMD_TRIPLE_TAP_READ, listOf(1, 2))
+        sendReadRequest(HuaweiSppProtocol.CMD_LONG_TAP_SPLIT_READ_BASE, listOf(1, 2, 4))
+        sendReadRequest(HuaweiSppProtocol.CMD_LONG_TAP_SPLIT_READ_ANC, listOf(1, 2))
+        sendReadRequest(HuaweiSppProtocol.CMD_SWIPE_READ, listOf(1, 2))
+    }
+
+    fun setDoubleTap(isLeft: Boolean, code: Int) {
+        coroutineScope.launch {
+            try {
+                val param = if (isLeft) 1 else 2
+                val pkg = HuaweiSppProtocol.buildPackage(
+                    HuaweiSppProtocol.CMD_DUAL_TAP_WRITE,
+                    listOf(Pair(param, byteArrayOf(code.toByte())))
+                )
+                outputStream?.write(pkg)
+                outputStream?.flush()
+                _gesturesState.update {
+                    if (isLeft) it.copy(doubleTapLeft = code) else it.copy(doubleTapRight = code)
+                }
+                delay(200)
+                sendReadRequest(HuaweiSppProtocol.CMD_DUAL_TAP_READ, listOf(param))
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to set double tap: ${e.message}")
+            }
+        }
+    }
+
+    fun setTripleTap(isLeft: Boolean, code: Int) {
+        coroutineScope.launch {
+            try {
+                val param = if (isLeft) 1 else 2
+                val pkg = HuaweiSppProtocol.buildPackage(
+                    HuaweiSppProtocol.CMD_TRIPLE_TAP_WRITE,
+                    listOf(Pair(param, byteArrayOf(code.toByte())))
+                )
+                outputStream?.write(pkg)
+                outputStream?.flush()
+                _gesturesState.update {
+                    if (isLeft) it.copy(tripleTapLeft = code) else it.copy(tripleTapRight = code)
+                }
+                delay(200)
+                sendReadRequest(HuaweiSppProtocol.CMD_TRIPLE_TAP_READ, listOf(param))
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to set triple tap: ${e.message}")
+            }
+        }
+    }
+
+    fun setLongTap(isLeft: Boolean, code: Int) {
+        coroutineScope.launch {
+            try {
+                val param = if (isLeft) 1 else 2
+                val pkg = HuaweiSppProtocol.buildPackage(
+                    HuaweiSppProtocol.CMD_LONG_TAP_SPLIT_WRITE_BASE,
+                    listOf(Pair(param, byteArrayOf(code.toByte())))
+                )
+                outputStream?.write(pkg)
+                outputStream?.flush()
+                _gesturesState.update {
+                    if (isLeft) it.copy(longTapLeft = code) else it.copy(longTapRight = code)
+                }
+                delay(200)
+                sendReadRequest(HuaweiSppProtocol.CMD_LONG_TAP_SPLIT_READ_BASE, listOf(param))
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to set long tap: ${e.message}")
+            }
+        }
+    }
+
+    fun setAncCycleCode(code: Int) {
+        coroutineScope.launch {
+            try {
+                val pkg = HuaweiSppProtocol.buildPackage(
+                    HuaweiSppProtocol.CMD_LONG_TAP_SPLIT_WRITE_ANC,
+                    listOf(Pair(1, byteArrayOf(code.toByte())), Pair(2, byteArrayOf(code.toByte())))
+                )
+                outputStream?.write(pkg)
+                outputStream?.flush()
+                _gesturesState.update { it.copy(ancCycleCode = code) }
+                delay(200)
+                sendReadRequest(HuaweiSppProtocol.CMD_LONG_TAP_SPLIT_READ_ANC, listOf(1, 2))
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to set ANC cycle code: ${e.message}")
+            }
+        }
+    }
+
+    fun setSwipe(enabled: Boolean) {
+        coroutineScope.launch {
+            try {
+                val code = if (enabled) 0.toByte() else (-1).toByte()
+                val pkg = HuaweiSppProtocol.buildPackage(
+                    HuaweiSppProtocol.CMD_SWIPE_WRITE,
+                    listOf(Pair(1, byteArrayOf(code)), Pair(2, byteArrayOf(code)))
+                )
+                outputStream?.write(pkg)
+                outputStream?.flush()
+                _gesturesState.update { it.copy(swipeGesture = if (enabled) 0 else -1) }
+                delay(200)
+                sendReadRequest(HuaweiSppProtocol.CMD_SWIPE_READ, listOf(1, 2))
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to set swipe: ${e.message}")
             }
         }
     }
@@ -599,6 +711,60 @@ class FreeBudsManager(private val context: Context) {
                     val enabled = (p1[0].toInt() and 0xFF) == 1
                     _autoPauseState.value = enabled
                     Log.d(TAG, "Parsed AutoPause: $enabled")
+                }
+            }
+            // Gestures
+            pkg.commandId.contentEquals(HuaweiSppProtocol.CMD_DUAL_TAP_READ) -> {
+                val p1 = pkg.parameters[1]
+                val p2 = pkg.parameters[2]
+                val p4 = pkg.parameters[4]
+                _gesturesState.update { cur ->
+                    cur.copy(
+                        doubleTapLeft = p1?.getOrNull(0)?.toInt() ?: cur.doubleTapLeft,
+                        doubleTapRight = p2?.getOrNull(0)?.toInt() ?: cur.doubleTapRight,
+                        doubleTapInCall = p4?.getOrNull(0)?.toInt() ?: cur.doubleTapInCall
+                    )
+                }
+                Log.d(TAG, "Parsed DualTap: L=${_gesturesState.value.doubleTapLeft}, R=${_gesturesState.value.doubleTapRight}")
+            }
+            pkg.commandId.contentEquals(HuaweiSppProtocol.CMD_TRIPLE_TAP_READ) -> {
+                val p1 = pkg.parameters[1]
+                val p2 = pkg.parameters[2]
+                _gesturesState.update { cur ->
+                    cur.copy(
+                        tripleTapLeft = p1?.getOrNull(0)?.toInt() ?: cur.tripleTapLeft,
+                        tripleTapRight = p2?.getOrNull(0)?.toInt() ?: cur.tripleTapRight
+                    )
+                }
+                Log.d(TAG, "Parsed TripleTap: L=${_gesturesState.value.tripleTapLeft}, R=${_gesturesState.value.tripleTapRight}")
+            }
+            pkg.commandId.contentEquals(HuaweiSppProtocol.CMD_LONG_TAP_SPLIT_READ_BASE) -> {
+                val p1 = pkg.parameters[1]
+                val p2 = pkg.parameters[2]
+                val p4 = pkg.parameters[4]
+                _gesturesState.update { cur ->
+                    cur.copy(
+                        longTapLeft = p1?.getOrNull(0)?.toInt() ?: cur.longTapLeft,
+                        longTapRight = p2?.getOrNull(0)?.toInt() ?: cur.longTapRight,
+                        longTapInCall = p4?.getOrNull(0)?.toInt() ?: cur.longTapInCall
+                    )
+                }
+                Log.d(TAG, "Parsed LongTapBase: L=${_gesturesState.value.longTapLeft}, R=${_gesturesState.value.longTapRight}")
+            }
+            pkg.commandId.contentEquals(HuaweiSppProtocol.CMD_LONG_TAP_SPLIT_READ_ANC) -> {
+                val p = pkg.parameters[1] ?: pkg.parameters[2]
+                if (p != null && p.isNotEmpty()) {
+                    val code = p[0].toInt() and 0xFF
+                    _gesturesState.update { it.copy(ancCycleCode = code) }
+                    Log.d(TAG, "Parsed LongTapANC cycle code: $code")
+                }
+            }
+            pkg.commandId.contentEquals(HuaweiSppProtocol.CMD_SWIPE_READ) -> {
+                val p = pkg.parameters[1] ?: pkg.parameters[2]
+                if (p != null && p.isNotEmpty()) {
+                    val code = p[0].toInt()
+                    _gesturesState.update { it.copy(swipeGesture = code) }
+                    Log.d(TAG, "Parsed Swipe: $code")
                 }
             }
         }
