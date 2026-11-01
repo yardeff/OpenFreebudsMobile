@@ -28,6 +28,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -274,45 +275,17 @@ fun HomeScreen(
                             }
                         }
                     )
-                    Spacer(modifier = Modifier.height(14.dp))
+                    Spacer(modifier = Modifier.height(16.dp))
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Footer info instruction matching Pixel Buds UI
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 4.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.Top
-            ) {
-                Icon(
-                    painter = painterResource(id = R.drawable.gs_info_vd_theme_24),
-                    contentDescription = null,
-                    modifier = Modifier
-                        .size(22.dp)
-                        .padding(top = 2.dp),
-                    tint = onSurfaceVariantColor
-                )
-                Spacer(modifier = Modifier.width(14.dp))
-                Text(
-                    text = "To pair new earbuds, open the earbuds case and keep the earbuds inside. Press and hold the pairing button until the light starts pulsing. Tap the notification on your phone.",
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        color = onSurfaceVariantColor,
-                        fontSize = 13.sp,
-                        lineHeight = 18.sp
-                    )
-                )
-            }
-
-            Spacer(modifier = Modifier.height(32.dp))
+            Spacer(modifier = Modifier.height(24.dp))
         }
     }
 }
 
 /**
- * Pixel Buds style large device card with open case illustration
+ * Pixel Buds style large device card with realistic bottom-up glow & half-cropped open case
  */
 @Composable
 fun DeviceHomeCard(
@@ -321,59 +294,51 @@ fun DeviceHomeCard(
     onClick: () -> Unit
 ) {
     val isDark = isSystemInDarkTheme()
-    val surfaceContainer = MaterialTheme.colorScheme.surfaceContainer
-    val surfaceContainerHigh = MaterialTheme.colorScheme.surfaceContainerHigh
     val onSurfaceColor = MaterialTheme.colorScheme.onSurface
     val onSurfaceVariantColor = MaterialTheme.colorScheme.onSurfaceVariant
 
-    // Subtle gradient background matching Google Pixel Buds app aesthetics
-    val cardBrush = if (isConnected) {
-        if (isDark) {
-            Brush.verticalGradient(
-                colors = listOf(
-                    Color(0xFF2E3035),
-                    Color(0xFF222428)
-                )
-            )
-        } else {
-            Brush.verticalGradient(
-                colors = listOf(
-                    Color(0xFFECEFF2),
-                    Color(0xFFD6DBE2)
-                )
-            )
-        }
+    // Base background color
+    val baseBgColor = if (isDark) Color(0xFF1E2025) else Color(0xFFE8EAF0)
+
+    // Realistic upward luminous glow colors (intense bright light shining from bottom up)
+    val glowColor = if (isConnected) {
+        if (isDark) Color(0xFF3E4556) else Color(0xFFB5BDCE)
     } else {
-        if (isDark) {
-            Brush.verticalGradient(
-                colors = listOf(
-                    Color(0xFF262A3B),
-                    Color(0xFF1B1E2B)
-                )
-            )
-        } else {
-            Brush.verticalGradient(
-                colors = listOf(
-                    Color(0xFFE4E8F7),
-                    Color(0xFF6A82C4)
-                )
-            )
-        }
+        // Bright radiant electric periwinkle/blue glow
+        if (isDark) Color(0xFF2F5FD8) else Color(0xFF4872E6)
     }
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(270.dp)
-            .clip(RoundedCornerShape(28.dp))
-            .background(cardBrush)
+            .height(295.dp)
+            .clip(RoundedCornerShape(32.dp))
+            .drawBehind {
+                // 1. Draw solid base card background
+                drawRect(baseBgColor)
+
+                // 2. Realistic upward radiant glow centered at bottom
+                val center = Offset(size.width / 2f, size.height * 1.05f)
+                val radius = size.height * 0.95f
+                val glowBrush = Brush.radialGradient(
+                    0.0f to glowColor,
+                    0.35f to glowColor.copy(alpha = 0.92f),
+                    0.65f to glowColor.copy(alpha = 0.45f),
+                    0.88f to glowColor.copy(alpha = 0.12f),
+                    1.0f to Color.Transparent,
+                    center = center,
+                    radius = radius
+                )
+                drawRect(glowBrush)
+            }
             .clickable(enabled = isConnected) { onClick() }
-            .padding(top = 22.dp, start = 22.dp, end = 22.dp, bottom = 0.dp)
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             // Header: Name + Status on left, Icon on right
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 22.dp, start = 22.dp, end = 22.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
@@ -416,20 +381,21 @@ fun DeviceHomeCard(
 
             Spacer(modifier = Modifier.weight(1f))
 
-            // Large open-case illustration filling bottom of card
+            // Open case anchored and cropped to show upper half
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(185.dp),
+                    .height(210.dp),
                 contentAlignment = Alignment.BottomCenter
             ) {
                 Image(
                     painter = painterResource(id = device.openCaseRes),
                     contentDescription = device.displayName,
-                    contentScale = ContentScale.Fit,
+                    contentScale = ContentScale.FillWidth,
+                    alignment = Alignment.TopCenter,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .height(185.dp)
+                        .fillMaxWidth(0.95f)
+                        .offset(y = 52.dp)
                 )
             }
         }
