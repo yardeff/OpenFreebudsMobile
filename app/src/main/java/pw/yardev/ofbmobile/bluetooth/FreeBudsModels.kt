@@ -80,10 +80,10 @@ enum class LongTapAction(val code: Int, val title: String) {
 }
 
 enum class AncCyclePreset(val code: Int, val title: String, val subtitle: String) {
-    ALL(2, "Все режимы", "Шумоподавление • Выключено • Прозрачность"),
-    OFF_AND_ANC(1, "Отключен и шумоподавление", "Выключено • Шумоподавление"),
-    AWARENESS_AND_ANC(3, "Прозрачность и шумоподавление", "Прозрачность • Шумоподавление"),
-    OFF_AND_AWARENESS(4, "Отключен и прозрачность", "Выключено • Прозрачность");
+    ALL(2, "All modes", "Noise cancellation • Off • Awareness"),
+    OFF_AND_ANC(1, "Off and Noise cancellation", "Off • Noise cancellation"),
+    AWARENESS_AND_ANC(3, "Awareness and Noise cancellation", "Awareness • Noise cancellation"),
+    OFF_AND_AWARENESS(4, "Off and Awareness", "Off • Awareness");
 
     companion object {
         fun fromCode(code: Int): AncCyclePreset = entries.firstOrNull { it.code == code } ?: ALL
@@ -91,10 +91,10 @@ enum class AncCyclePreset(val code: Int, val title: String, val subtitle: String
 }
 
 enum class EqPreset(val id: Int, val title: String, val subtitle: String) {
-    DEFAULT(1, "По умолчанию", "Сбалансированное звучание для всех жанров"),
-    BASS_BOOST(2, "Усиление басов", "Глубокие и мощные низкие частоты"),
-    TREBLE_BOOST(3, "Усиление высоких", "Кристально чистые верхние частоты и детали"),
-    VOICES(9, "Голос", "Акцент на чистый вокал и подкасты");
+    DEFAULT(1, "Default", "Balanced sound for all genres"),
+    BASS_BOOST(2, "Bass boost", "Deep and punchy bass response"),
+    TREBLE_BOOST(3, "Treble boost", "Crisp and clear highs and detail"),
+    VOICES(9, "Voices", "Enhanced vocals and speech clarity");
 
     companion object {
         fun fromId(id: Int): EqPreset = entries.firstOrNull { it.id == id } ?: DEFAULT
@@ -102,8 +102,8 @@ enum class EqPreset(val id: Int, val title: String, val subtitle: String) {
 }
 
 enum class SoundQualityPreference(val id: Int, val title: String, val subtitle: String) {
-    QUALITY(1, "Приоритет качества звука (LDAC)", "Высокое разрешение до 96 кГц / 24 бит"),
-    CONNECTIVITY(0, "Приоритет стабильности соединения", "Оптимально в местах с большим количеством помех");
+    QUALITY(1, "Prioritize sound quality (LDAC)", "High-resolution audio up to 96 kHz / 24-bit"),
+    CONNECTIVITY(0, "Prioritize connection quality", "Stable streaming in crowded or noisy RF environments");
 
     companion object {
         fun fromId(id: Int): SoundQualityPreference = entries.firstOrNull { it.id == id } ?: QUALITY
