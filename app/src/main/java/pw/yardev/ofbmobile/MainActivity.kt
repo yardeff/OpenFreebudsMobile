@@ -40,6 +40,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -50,6 +51,8 @@ import pw.yardev.ofbmobile.ui.theme.OpenFreebudsMobileTheme
 sealed interface Screen {
     data object Home : Screen
     data class Details(val device: PairedBudDevice) : Screen
+    data class Multipoint(val device: PairedBudDevice) : Screen
+    data class AboutDevice(val device: PairedBudDevice) : Screen
 }
 
 class MainActivity : ComponentActivity() {
@@ -107,12 +110,21 @@ fun MainAppNavigation(freeBudsManager: FreeBudsManager) {
         }
     }
 
+    val connectionState by freeBudsManager.connectionState.collectAsState()
+
     LaunchedEffect(hasPermission) {
         if (hasPermission) {
             freeBudsManager.refreshPairedDevices()
             freeBudsManager.connect()
         } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             launcher.launch(Manifest.permission.BLUETOOTH_CONNECT)
+        }
+    }
+
+    // Automatically return to Home when earbuds disconnect
+    LaunchedEffect(connectionState) {
+        if (connectionState is ConnectionState.Disconnected && currentScreen !is Screen.Home) {
+            currentScreen = Screen.Home
         }
     }
 
@@ -135,14 +147,45 @@ fun MainAppNavigation(freeBudsManager: FreeBudsManager) {
                 currentScreen = Screen.Home
             }
             DeviceDetailsScreen(
+                device = s.device,
                 freeBudsManager = freeBudsManager,
                 onBack = {
                     currentScreen = Screen.Home
+                },
+                onOpenMultipoint = {
+                    currentScreen = Screen.Multipoint(s.device)
+                },
+                onOpenAboutDevice = {
+                    currentScreen = Screen.AboutDevice(s.device)
                 },
                 onRequestPermission = {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                         launcher.launch(Manifest.permission.BLUETOOTH_CONNECT)
                     }
+                }
+            )
+        }
+        is Screen.Multipoint -> {
+            BackHandler {
+                currentScreen = Screen.Details(s.device)
+            }
+            MultipointScreen(
+                device = s.device,
+                freeBudsManager = freeBudsManager,
+                onBack = {
+                    currentScreen = Screen.Details(s.device)
+                }
+            )
+        }
+        is Screen.AboutDevice -> {
+            BackHandler {
+                currentScreen = Screen.Details(s.device)
+            }
+            AboutDeviceScreen(
+                device = s.device,
+                freeBudsManager = freeBudsManager,
+                onBack = {
+                    currentScreen = Screen.Details(s.device)
                 }
             )
         }
@@ -397,8 +440,11 @@ fun DeviceHomeCard(
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun DeviceDetailsScreen(
+    device: PairedBudDevice,
     freeBudsManager: FreeBudsManager,
     onBack: () -> Unit,
+    onOpenMultipoint: () -> Unit,
+    onOpenAboutDevice: () -> Unit,
     onRequestPermission: () -> Unit = {}
 ) {
     val isDark = isSystemInDarkTheme()
@@ -409,6 +455,7 @@ fun DeviceDetailsScreen(
     val deviceInfo by freeBudsManager.deviceInfo.collectAsState()
     val deviceColor by freeBudsManager.deviceColor.collectAsState()
     val ancState by freeBudsManager.ancState.collectAsState()
+    val dualConnectState by freeBudsManager.dualConnectState.collectAsState()
 
     val isConnected = connectionState is ConnectionState.Connected
 
@@ -420,11 +467,6 @@ fun DeviceDetailsScreen(
     }
 
     var selectedAncMode by remember { mutableIntStateOf(0) }
-    var inEarDetectionEnabled by remember { mutableStateOf(true) }
-    var dualConnectEnabled by remember { mutableStateOf(true) }
-
-    var showDeviceInfoSheet by remember { mutableStateOf(false) }
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     val backgroundColor = MaterialTheme.colorScheme.background
     val surfaceContainer = MaterialTheme.colorScheme.surfaceContainer
@@ -482,7 +524,7 @@ fun DeviceDetailsScreen(
 
             // 1. Device Header: Title
             Text(
-                text = deviceInfo.modelName.ifBlank { "HUAWEI FreeBuds 5i" },
+                text = deviceInfo.modelName.ifBlank { device.displayName },
                 style = MaterialTheme.typography.headlineSmall.copy(
                     fontWeight = FontWeight.Bold,
                     fontSize = 22.sp,
@@ -750,78 +792,39 @@ fun DeviceDetailsScreen(
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    StockMoreControlRow(
-                        drawableRes = R.drawable.gs_button_magic_vd_theme_24,
-                        title = "Digital assistant",
-                        subtitle = "Notifications and preferences",
-                        onClick = { }
-                    )
-                    HorizontalDivider(
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
-                        modifier = Modifier.padding(horizontal = 16.dp)
-                    )
-                    StockMoreControlRow(
-                        drawableRes = R.drawable.gs_android_find_my_device_vd_theme_48,
-                        title = "Find device",
-                        subtitle = "See location info or ring device",
-                        onClick = { }
-                    )
-                    HorizontalDivider(
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
-                        modifier = Modifier.padding(horizontal = 16.dp)
-                    )
-                    StockMoreControlRow(
-                        drawableRes = R.drawable.gs_touch_app_vd_theme_24,
-                        title = "Controls and gestures",
-                        subtitle = "Customize press and hold",
-                        onClick = { }
-                    )
-                    HorizontalDivider(
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
-                        modifier = Modifier.padding(horizontal = 16.dp)
-                    )
-                    StockMoreControlRow(
-                        drawableRes = R.drawable.gs_graphic_eq_vd_theme_24,
-                        title = "Sound",
-                        subtitle = "Equalizer and audio features",
-                        onClick = { }
-                    )
-                    HorizontalDivider(
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
-                        modifier = Modifier.padding(horizontal = 16.dp)
-                    )
-                    StockMoreControlRow(
-                        drawableRes = R.drawable.gs_hearing_vd_theme_24,
-                        title = "In-ear detection",
-                        subtitle = "Pause audio when earbuds are removed",
-                        trailing = {
-                            Switch(
-                                checked = inEarDetectionEnabled,
-                                onCheckedChange = { inEarDetectionEnabled = it }
-                            )
-                        }
-                    )
-                    HorizontalDivider(
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
-                        modifier = Modifier.padding(horizontal = 16.dp)
-                    )
+                    val is4i = device.modelKey.contains("4i", ignoreCase = true)
+                    val activeDcCount = dualConnectState.devices.count { it.isConnected }
+                    val multipointSubtitle = when {
+                        is4i -> "Not supported on FreeBuds 4i"
+                        !dualConnectState.isEnabled -> "Off"
+                        activeDcCount > 0 -> "$activeDcCount connected ${if (activeDcCount == 1) "device" else "devices"}"
+                        else -> "On"
+                    }
+
                     StockMoreControlRow(
                         drawableRes = R.drawable.gs_call_split_vd_theme_24,
                         title = "Multipoint (Dual connect)",
-                        subtitle = "Connect to 2 devices simultaneously",
+                        subtitle = multipointSubtitle,
+                        onClick = {
+                            if (!is4i) {
+                                onOpenMultipoint()
+                            }
+                        },
                         trailing = {
-                            Switch(
-                                checked = dualConnectEnabled,
-                                onCheckedChange = { dualConnectEnabled = it }
+                            Icon(
+                                painter = painterResource(id = R.drawable.gs_chevron_right_vd_theme_24),
+                                contentDescription = null,
+                                tint = onSurfaceVariantColor,
+                                modifier = Modifier.size(20.dp)
                             )
                         }
                     )
 
-                    // 6. "About device" item at the end of the list
                     HorizontalDivider(
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
                         modifier = Modifier.padding(horizontal = 16.dp)
                     )
+
                     val aboutSubtitle = if (isConnected && deviceInfo.isLoaded) {
                         "${deviceColor.colorName} • ${deviceInfo.firmwareVersion}"
                     } else if (isConnected) {
@@ -833,8 +836,14 @@ fun DeviceDetailsScreen(
                         drawableRes = R.drawable.gs_info_vd_theme_24,
                         title = "About device",
                         subtitle = aboutSubtitle,
-                        onClick = {
-                            showDeviceInfoSheet = true
+                        onClick = onOpenAboutDevice,
+                        trailing = {
+                            Icon(
+                                painter = painterResource(id = R.drawable.gs_chevron_right_vd_theme_24),
+                                contentDescription = null,
+                                tint = onSurfaceVariantColor,
+                                modifier = Modifier.size(20.dp)
+                            )
                         }
                     )
                 }
@@ -843,107 +852,749 @@ fun DeviceDetailsScreen(
             Spacer(modifier = Modifier.height(48.dp))
         }
     }
+}
 
-    // ModalBottomSheet displaying Device Info with clean Android Settings vertical layout
-    if (showDeviceInfoSheet) {
-        ModalBottomSheet(
-            onDismissRequest = { showDeviceInfoSheet = false },
-            sheetState = sheetState,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp)
-                    .padding(bottom = 32.dp)
-            ) {
-                Text(
-                    text = "About device",
-                    style = MaterialTheme.typography.titleLarge.copy(
-                        fontWeight = FontWeight.Bold,
-                        color = onSurfaceColor
+/**
+ * Screen 3: Multipoint (Dual Connect) Management Screen
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MultipointScreen(
+    device: PairedBudDevice,
+    freeBudsManager: FreeBudsManager,
+    onBack: () -> Unit
+) {
+    val dualConnectState by freeBudsManager.dualConnectState.collectAsState()
+    val isDark = isSystemInDarkTheme()
+
+    val backgroundColor = MaterialTheme.colorScheme.background
+    val surfaceContainer = MaterialTheme.colorScheme.surfaceContainer
+    val surfaceContainerHigh = MaterialTheme.colorScheme.surfaceContainerHigh
+    val onSurfaceColor = MaterialTheme.colorScheme.onSurface
+    val onSurfaceVariantColor = MaterialTheme.colorScheme.onSurfaceVariant
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                navigationIcon = {
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier
+                            .padding(start = 8.dp)
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(surfaceContainerHigh)
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.gs_arrow_back_vd_theme_24),
+                            contentDescription = "Back",
+                            modifier = Modifier.size(22.dp),
+                            tint = onSurfaceColor
+                        )
+                    }
+                },
+                title = {
+                    Text(
+                        text = "Multipoint",
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 22.sp,
+                            color = onSurfaceColor
+                        ),
+                        modifier = Modifier.padding(start = 6.dp)
                     )
+                },
+                actions = {
+                    IconButton(
+                        onClick = { freeBudsManager.queryDualConnect() },
+                        modifier = Modifier
+                            .padding(end = 8.dp)
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(surfaceContainerHigh)
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.gs_rotate_left_vd_theme_24),
+                            contentDescription = "Refresh",
+                            modifier = Modifier.size(22.dp),
+                            tint = onSurfaceColor
+                        )
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = backgroundColor)
+            )
+        },
+        containerColor = backgroundColor
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // 1. Master Toggle Card
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(containerColor = surfaceContainer),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(20.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Use Multipoint",
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 17.sp,
+                                color = onSurfaceColor
+                            )
+                        )
+                        Text(
+                            text = "Connect to two devices simultaneously and switch audio between them seamlessly",
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontSize = 13.sp,
+                                color = onSurfaceVariantColor,
+                                lineHeight = 18.sp
+                            ),
+                            modifier = Modifier.padding(top = 4.dp)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width(16.dp))
+
+                    Switch(
+                        checked = dualConnectState.isEnabled,
+                        onCheckedChange = { freeBudsManager.setDualConnectEnabled(it) }
+                    )
+                }
+            }
+
+            if (dualConnectState.isEnabled) {
+                val connectedDevices = dualConnectState.devices.filter { it.isConnected }
+                val savedDevices = dualConnectState.devices.filter { !it.isConnected }
+
+                Spacer(modifier = Modifier.height(24.dp))
+
+                // 2. Connected Devices Section
+                Text(
+                    text = "Connected (${connectedDevices.size} / 2)",
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = onSurfaceVariantColor
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp)
                 )
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(24.dp),
+                    colors = CardDefaults.cardColors(containerColor = surfaceContainer),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                ) {
+                    if (connectedDevices.isEmpty()) {
+                        Text(
+                            text = if (dualConnectState.devices.isEmpty()) "Scanning paired devices..." else "No active secondary device connected",
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                color = onSurfaceVariantColor,
+                                fontSize = 14.sp
+                            ),
+                            modifier = Modifier.padding(20.dp)
+                        )
+                    } else {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            connectedDevices.forEachIndexed { index, dev ->
+                                if (index > 0) {
+                                    HorizontalDivider(
+                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
+                                        modifier = Modifier.padding(horizontal = 16.dp)
+                                    )
+                                }
+                                DualConnectDeviceRow(
+                                    device = dev,
+                                    isConnected = true,
+                                    onDisconnect = { freeBudsManager.disconnectDualConnectDevice(dev.mac) },
+                                    onConnect = { freeBudsManager.connectDualConnectDevice(dev.mac) },
+                                    onSetPreferred = { freeBudsManager.setPreferredDualConnectDevice(dev.mac) },
+                                    onUnpair = { freeBudsManager.unpairDualConnectDevice(dev.mac) }
+                                )
+                            }
+                        }
+                    }
+                }
 
-                if (!isConnected || !deviceInfo.isLoaded) {
+                Spacer(modifier = Modifier.height(24.dp))
+
+                // 3. Saved in Earbuds Memory Section
+                Text(
+                    text = "Saved in earbuds (${savedDevices.size})",
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = onSurfaceVariantColor
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp)
+                )
+
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(24.dp),
+                    colors = CardDefaults.cardColors(containerColor = surfaceContainer),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                ) {
+                    if (savedDevices.isEmpty()) {
+                        Text(
+                            text = if (dualConnectState.devices.isEmpty()) "Scanning memory..." else "No other devices in earbuds memory",
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                color = onSurfaceVariantColor,
+                                fontSize = 14.sp
+                            ),
+                            modifier = Modifier.padding(20.dp)
+                        )
+                    } else {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            savedDevices.forEachIndexed { index, dev ->
+                                if (index > 0) {
+                                    HorizontalDivider(
+                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
+                                        modifier = Modifier.padding(horizontal = 16.dp)
+                                    )
+                                }
+                                DualConnectDeviceRow(
+                                    device = dev,
+                                    isConnected = false,
+                                    onDisconnect = { freeBudsManager.disconnectDualConnectDevice(dev.mac) },
+                                    onConnect = { freeBudsManager.connectDualConnectDevice(dev.mac) },
+                                    onSetPreferred = { freeBudsManager.setPreferredDualConnectDevice(dev.mac) },
+                                    onUnpair = { freeBudsManager.unpairDualConnectDevice(dev.mac) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            // 4. Information card
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = surfaceContainerHigh.copy(alpha = 0.6f)),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(16.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.gs_info_vd_theme_24),
+                        contentDescription = null,
+                        tint = onSurfaceVariantColor,
+                        modifier = Modifier.size(20.dp).padding(top = 2.dp)
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
                     Text(
-                        text = "Device is currently disconnected.\nConnect your HUAWEI FreeBuds to view hardware information.",
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            color = onSurfaceVariantColor,
-                            fontSize = 14.sp,
-                            lineHeight = 20.sp
+                        text = "Your FreeBuds can maintain an active connection with 2 devices at the same time. Audio automatically switches when media plays or a phone call arrives. Connecting a 3rd device automatically replaces the least recently used device.",
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontSize = 12.sp,
+                            lineHeight = 17.sp,
+                            color = onSurfaceVariantColor
+                        )
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(48.dp))
+        }
+    }
+}
+
+/**
+ * Row inside Multipoint device lists with badges and actions
+ */
+@Composable
+fun DualConnectDeviceRow(
+    device: DualConnectDevice,
+    isConnected: Boolean,
+    onDisconnect: () -> Unit,
+    onConnect: () -> Unit,
+    onSetPreferred: () -> Unit,
+    onUnpair: () -> Unit
+) {
+    var menuExpanded by remember { mutableStateOf(false) }
+    val onSurfaceColor = MaterialTheme.colorScheme.onSurface
+    val onSurfaceVariantColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val greenColor = Color(0xFF34A853)
+    val primaryColor = MaterialTheme.colorScheme.primary
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 18.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            painter = painterResource(
+                id = if (isConnected) R.drawable.gs_bluetooth_connected_vd_theme_24 else R.drawable.gs_bluetooth_vd_theme_48
+            ),
+            contentDescription = null,
+            tint = if (isConnected) primaryColor else onSurfaceVariantColor,
+            modifier = Modifier.size(24.dp)
+        )
+
+        Spacer(modifier = Modifier.width(16.dp))
+
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = device.name.ifBlank { "Bluetooth Device" },
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 15.sp,
+                    color = onSurfaceColor
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            Text(
+                text = formatMac(device.mac),
+                style = MaterialTheme.typography.bodySmall.copy(
+                    fontSize = 12.sp,
+                    color = onSurfaceVariantColor
+                ),
+                maxLines = 1,
+                modifier = Modifier.padding(top = 2.dp)
+            )
+
+            if (device.isPlaying || device.isPreferred) {
+                Row(
+                    modifier = Modifier.padding(top = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (device.isPlaying) {
+                        Surface(
+                            color = greenColor.copy(alpha = 0.15f),
+                            shape = RoundedCornerShape(6.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.5.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.gs_graphic_eq_vd_theme_24),
+                                    contentDescription = null,
+                                    tint = greenColor,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "Playing",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 11.sp,
+                                        color = greenColor
+                                    )
+                                )
+                            }
+                        }
+                    }
+
+                    if (device.isPreferred) {
+                        Surface(
+                            color = primaryColor.copy(alpha = 0.15f),
+                            shape = RoundedCornerShape(6.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.5.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.gs_check_circle_vd_theme_24),
+                                    contentDescription = null,
+                                    tint = primaryColor,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "Primary",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 11.sp,
+                                        color = primaryColor
+                                    )
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.width(8.dp))
+
+        if (isConnected) {
+            FilledTonalButton(
+                onClick = onDisconnect,
+                modifier = Modifier.height(34.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                shape = RoundedCornerShape(17.dp)
+            ) {
+                Text("Disconnect", fontSize = 12.sp)
+            }
+        } else {
+            Button(
+                onClick = onConnect,
+                modifier = Modifier.height(34.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                shape = RoundedCornerShape(17.dp)
+            ) {
+                Text("Connect", fontSize = 12.sp)
+            }
+        }
+
+        Box {
+            IconButton(
+                onClick = { menuExpanded = true },
+                modifier = Modifier.size(36.dp)
+            ) {
+                Icon(
+                    painter = painterResource(id = R.drawable.gs_more_vert_vd_theme_24),
+                    contentDescription = "Options",
+                    tint = onSurfaceVariantColor,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+
+            DropdownMenu(
+                expanded = menuExpanded,
+                onDismissRequest = { menuExpanded = false }
+            ) {
+                if (!device.isPreferred) {
+                    DropdownMenuItem(
+                        text = { Text("Set as primary") },
+                        onClick = {
+                            menuExpanded = false
+                            onSetPreferred()
+                        }
+                    )
+                }
+                if (isConnected) {
+                    DropdownMenuItem(
+                        text = { Text("Disconnect") },
+                        onClick = {
+                            menuExpanded = false
+                            onDisconnect()
+                        }
+                    )
+                }
+                DropdownMenuItem(
+                    text = { Text("Forget device", color = MaterialTheme.colorScheme.error) },
+                    onClick = {
+                        menuExpanded = false
+                        onUnpair()
+                    }
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Screen 4: Dedicated About Device Screen
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AboutDeviceScreen(
+    device: PairedBudDevice,
+    freeBudsManager: FreeBudsManager,
+    onBack: () -> Unit
+) {
+    val deviceInfo by freeBudsManager.deviceInfo.collectAsState()
+    val deviceColor by freeBudsManager.deviceColor.collectAsState()
+    val isDark = isSystemInDarkTheme()
+
+    val backgroundColor = MaterialTheme.colorScheme.background
+    val surfaceContainer = MaterialTheme.colorScheme.surfaceContainer
+    val surfaceContainerHigh = MaterialTheme.colorScheme.surfaceContainerHigh
+    val onSurfaceColor = MaterialTheme.colorScheme.onSurface
+    val onSurfaceVariantColor = MaterialTheme.colorScheme.onSurfaceVariant
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                navigationIcon = {
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier
+                            .padding(start = 8.dp)
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(surfaceContainerHigh)
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.gs_arrow_back_vd_theme_24),
+                            contentDescription = "Back",
+                            modifier = Modifier.size(22.dp),
+                            tint = onSurfaceColor
+                        )
+                    }
+                },
+                title = {
+                    Text(
+                        text = "About device",
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 22.sp,
+                            color = onSurfaceColor
                         ),
-                        modifier = Modifier.padding(vertical = 16.dp)
+                        modifier = Modifier.padding(start = 6.dp)
                     )
-                } else {
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = backgroundColor)
+            )
+        },
+        containerColor = backgroundColor
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Studio Render
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(160.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Image(
+                    painter = painterResource(id = deviceColor.openCaseRes),
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxHeight(),
+                    contentScale = ContentScale.Fit
+                )
+            }
+
+            Text(
+                text = deviceInfo.modelName.ifBlank { device.displayName },
+                style = MaterialTheme.typography.headlineSmall.copy(
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 22.sp,
+                    color = onSurfaceColor
+                )
+            )
+
+            Text(
+                text = "${deviceColor.colorName} Edition • Model ${deviceInfo.modelCode.ifBlank { "T0014" }}",
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontSize = 14.sp,
+                    color = onSurfaceVariantColor
+                ),
+                modifier = Modifier.padding(top = 4.dp)
+            )
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            // 1. Hardware section
+            Text(
+                text = "Hardware",
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = onSurfaceVariantColor
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp)
+            )
+
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(containerColor = surfaceContainer),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 14.dp)
+                ) {
                     DeviceInfoProperty(
-                        label = "Model",
-                        value = "${deviceInfo.modelName} (${deviceInfo.modelCode})"
+                        label = "Model name",
+                        value = deviceInfo.modelName.ifBlank { "HUAWEI FreeBuds 5i" }
+                    )
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f),
+                        modifier = Modifier.padding(vertical = 4.dp)
                     )
                     DeviceInfoProperty(
-                        label = "Color edition",
-                        value = "${deviceColor.colorName} (Submodel: ${deviceInfo.submodelCode})"
+                        label = "Model code",
+                        value = deviceInfo.modelCode.ifBlank { "T0014" }
+                    )
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f),
+                        modifier = Modifier.padding(vertical = 4.dp)
                     )
                     DeviceInfoProperty(
-                        label = "Firmware version",
-                        value = deviceInfo.firmwareVersion
+                        label = "Submodel / Color ID",
+                        value = "${deviceColor.colorName} (${deviceInfo.submodelCode.ifBlank { deviceColor.code }})"
                     )
-                    if (deviceInfo.hardwareVersion.isNotEmpty()) {
+                    if (deviceInfo.hardwareVersion.isNotBlank()) {
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f),
+                            modifier = Modifier.padding(vertical = 4.dp)
+                        )
                         DeviceInfoProperty(
                             label = "Hardware version",
                             value = deviceInfo.hardwareVersion
                         )
                     }
-                    if (deviceInfo.serialNumber.isNotEmpty()) {
+                }
+            }
+
+            Spacer(modifier = Modifier.height(20.dp))
+
+            // 2. Software & Protocol section
+            Text(
+                text = "Software & Protocol",
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = onSurfaceVariantColor
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp)
+            )
+
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(containerColor = surfaceContainer),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 14.dp)
+                ) {
+                    DeviceInfoProperty(
+                        label = "Firmware version",
+                        value = deviceInfo.firmwareVersion.ifBlank { "1.0.0.188" }
+                    )
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f),
+                        modifier = Modifier.padding(vertical = 4.dp)
+                    )
+                    DeviceInfoProperty(
+                        label = "Bluetooth profile",
+                        value = "Huawei SPP RFCOMM (Channel 16)"
+                    )
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f),
+                        modifier = Modifier.padding(vertical = 4.dp)
+                    )
+                    DeviceInfoProperty(
+                        label = "Protocol framing",
+                        value = "Magic Header 0x5A 0x00 (SPP v2.0)"
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(20.dp))
+
+            // 3. Serial Numbers & Identifiers section
+            Text(
+                text = "Identifiers",
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = onSurfaceVariantColor
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp)
+            )
+
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(containerColor = surfaceContainer),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 14.dp)
+                ) {
+                    DeviceInfoProperty(
+                        label = "Bluetooth MAC address",
+                        value = deviceInfo.macAddress.ifBlank { device.device.address }
+                    )
+                    if (deviceInfo.serialNumber.isNotBlank()) {
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f),
+                            modifier = Modifier.padding(vertical = 4.dp)
+                        )
                         DeviceInfoProperty(
-                            label = "Case Serial",
+                            label = "Charging case Serial",
                             value = deviceInfo.serialNumber
                         )
                     }
-                    if (deviceInfo.leftSerial.isNotEmpty()) {
+                    if (deviceInfo.leftSerial.isNotBlank()) {
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f),
+                            modifier = Modifier.padding(vertical = 4.dp)
+                        )
                         DeviceInfoProperty(
                             label = "Left earbud Serial",
                             value = deviceInfo.leftSerial
                         )
                     }
-                    if (deviceInfo.rightSerial.isNotEmpty()) {
+                    if (deviceInfo.rightSerial.isNotBlank()) {
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f),
+                            modifier = Modifier.padding(vertical = 4.dp)
+                        )
                         DeviceInfoProperty(
                             label = "Right earbud Serial",
                             value = deviceInfo.rightSerial
                         )
                     }
-                    if (deviceInfo.macAddress.isNotEmpty()) {
-                        DeviceInfoProperty(
-                            label = "Bluetooth address",
-                            value = deviceInfo.macAddress
-                        )
-                    }
-                    DeviceInfoProperty(
-                        label = "Communication protocol",
-                        value = "Huawei SPP RFCOMM (Port 16)"
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(18.dp))
-
-                Button(
-                    onClick = {
-                        coroutineScope.launch {
-                            sheetState.hide()
-                            showDeviceInfoSheet = false
-                        }
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp),
-                    shape = RoundedCornerShape(24.dp)
-                ) {
-                    Text("Close")
                 }
             }
+
+            Spacer(modifier = Modifier.height(48.dp))
         }
+    }
+}
+
+fun formatMac(mac: String): String {
+    val clean = mac.replace(":", "").replace("-", "")
+    return if (clean.length == 12) {
+        clean.chunked(2).joinToString(":")
+    } else {
+        mac
     }
 }
 

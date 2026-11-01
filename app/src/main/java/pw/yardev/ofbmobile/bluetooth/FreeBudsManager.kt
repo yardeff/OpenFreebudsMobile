@@ -48,6 +48,12 @@ class FreeBudsManager(private val context: Context) {
     private val _ancState = MutableStateFlow(AncState())
     val ancState: StateFlow<AncState> = _ancState.asStateFlow()
 
+    private val _dualConnectState = MutableStateFlow(DualConnectState())
+    val dualConnectState: StateFlow<DualConnectState> = _dualConnectState.asStateFlow()
+
+    private val pendingDualConnectDevices = mutableMapOf<Int, DualConnectDevice>()
+    private var dualConnectExpectedCount = 0
+
     private val _pairedDevices = MutableStateFlow<List<PairedBudDevice>>(emptyList())
     val pairedDevices: StateFlow<List<PairedBudDevice>> = _pairedDevices.asStateFlow()
 
@@ -249,10 +255,11 @@ class FreeBudsManager(private val context: Context) {
             _connectionState.value = ConnectionState.Connected(deviceName, device.address)
             refreshPairedDevices()
 
-            // Request initial Info & Battery & ANC
+            // Request initial Info & Battery & ANC & DualConnect
             queryDeviceInfo()
             queryBattery()
             queryAnc()
+            queryDualConnect()
 
             // Start background polling to keep battery state live
             startPolling()
@@ -328,6 +335,160 @@ class FreeBudsManager(private val context: Context) {
         }
     }
 
+    fun queryDualConnect() {
+        // Read global enabled toggle
+        sendReadRequest(HuaweiSppProtocol.CMD_DUAL_CONNECT_ENABLED_READ, listOf(1))
+
+        // Read devices enumeration
+        coroutineScope.launch {
+            try {
+                pendingDualConnectDevices.clear()
+                val pkg = HuaweiSppProtocol.buildPackage(
+                    HuaweiSppProtocol.CMD_DUAL_CONNECT_ENUMERATE,
+                    listOf(Pair(1, ByteArray(0)))
+                )
+                outputStream?.write(pkg)
+                outputStream?.flush()
+                Log.d(TAG, "TX DualConnect enumerate")
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to send DualConnect enumerate: ${e.message}")
+            }
+        }
+    }
+
+    private fun parseDualConnectEnabled(pkg: HuaweiPackage) {
+        val p1 = pkg.parameters[1] ?: return
+        if (p1.isNotEmpty()) {
+            val enabled = (p1[0].toInt() and 0xFF) == 1
+            _dualConnectState.update { it.copy(isEnabled = enabled, isSupported = true) }
+            Log.d(TAG, "Parsed DualConnect enabled: $enabled")
+        }
+    }
+
+    private fun parseDualConnectDeviceRow(pkg: HuaweiPackage) {
+        val p4 = pkg.parameters[4] ?: return // MAC address bytes
+        if (p4.size < 6) return
+        val mac = p4.joinToString("") { "%02X".format(it) }
+
+        val p2 = pkg.parameters[2] // Total count
+        if (p2 != null && p2.isNotEmpty()) {
+            dualConnectExpectedCount = ((p2[0].toInt() and 0xFF) shl 8) or (if (p2.size > 1) p2[1].toInt() and 0xFF else 0)
+            if (dualConnectExpectedCount == 0 && p2.isNotEmpty()) {
+                dualConnectExpectedCount = p2[0].toInt() and 0xFF
+            }
+        }
+
+        val p3 = pkg.parameters[3] // Device index
+        val devIndex = if (p3 != null && p3.isNotEmpty()) p3[0].toInt() and 0xFF else pendingDualConnectDevices.size
+
+        val name = pkg.parameters[9]?.let { String(it, Charsets.UTF_8).trim() } ?: "Device $devIndex"
+        val isPreferred = pkg.parameters[7]?.let { it.isNotEmpty() && (it[0].toInt() and 0xFF) == 1 } ?: false
+        val connState = pkg.parameters[5]?.let { if (it.isNotEmpty()) it[0].toInt() and 0xFF else 0 } ?: 0
+        val isConnected = connState > 0
+        val isPlaying = connState == 9
+        val autoConnect = pkg.parameters[8]?.let { it.isNotEmpty() && (it[0].toInt() and 0xFF) == 1 }
+
+        val row = DualConnectDevice(
+            mac = mac,
+            name = name,
+            isConnected = isConnected,
+            isPlaying = isPlaying,
+            isPreferred = isPreferred,
+            autoConnect = autoConnect
+        )
+        pendingDualConnectDevices[devIndex] = row
+
+        val devList = pendingDualConnectDevices.values.toList()
+        val preferred = devList.find { it.isPreferred }?.mac ?: ""
+        _dualConnectState.update {
+            it.copy(
+                isSupported = true,
+                devices = devList,
+                preferredMac = preferred
+            )
+        }
+        Log.d(TAG, "Parsed DualConnect row: index=$devIndex, name=$name, mac=$mac, connected=$isConnected, playing=$isPlaying, preferred=$isPreferred")
+    }
+
+    fun setDualConnectEnabled(enabled: Boolean) {
+        coroutineScope.launch {
+            try {
+                val data = byteArrayOf(if (enabled) 1 else 0)
+                val pkg = HuaweiSppProtocol.buildPackage(
+                    HuaweiSppProtocol.CMD_DUAL_CONNECT_ENABLED_WRITE,
+                    listOf(Pair(1, data))
+                )
+                outputStream?.write(pkg)
+                outputStream?.flush()
+                _dualConnectState.update { it.copy(isEnabled = enabled) }
+                delay(300)
+                queryDualConnect()
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to toggle DualConnect enabled: ${e.message}")
+            }
+        }
+    }
+
+    fun connectDualConnectDevice(macHex: String) {
+        execDualConnectCommand(cmdId = 1, macHex = macHex)
+    }
+
+    fun disconnectDualConnectDevice(macHex: String) {
+        execDualConnectCommand(cmdId = 2, macHex = macHex)
+    }
+
+    fun unpairDualConnectDevice(macHex: String) {
+        execDualConnectCommand(cmdId = 3, macHex = macHex)
+    }
+
+    fun setPreferredDualConnectDevice(macHex: String) {
+        coroutineScope.launch {
+            try {
+                val macBytes = hexToBytes(macHex)
+                val pkg = HuaweiSppProtocol.buildPackage(
+                    HuaweiSppProtocol.CMD_DUAL_CONNECT_PREFERRED_WRITE,
+                    listOf(Pair(1, macBytes))
+                )
+                outputStream?.write(pkg)
+                outputStream?.flush()
+                delay(300)
+                queryDualConnect()
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to set preferred device: ${e.message}")
+            }
+        }
+    }
+
+    private fun execDualConnectCommand(cmdId: Int, macHex: String) {
+        coroutineScope.launch {
+            try {
+                val macBytes = hexToBytes(macHex)
+                val pkg = HuaweiSppProtocol.buildPackage(
+                    HuaweiSppProtocol.CMD_DUAL_CONNECT_EXECUTE,
+                    listOf(Pair(cmdId, macBytes))
+                )
+                outputStream?.write(pkg)
+                outputStream?.flush()
+                delay(500)
+                queryDualConnect()
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to execute DC command $cmdId for $macHex: ${e.message}")
+            }
+        }
+    }
+
+    private fun hexToBytes(hex: String): ByteArray {
+        val clean = hex.replace(":", "").replace("-", "").trim()
+        val len = clean.length
+        val data = ByteArray(len / 2)
+        var i = 0
+        while (i < len) {
+            data[i / 2] = ((Character.digit(clean[i], 16) shl 4) + Character.digit(clean[i + 1], 16)).toByte()
+            i += 2
+        }
+        return data
+    }
+
     private fun sendReadRequest(cmd: ByteArray, paramIds: List<Int>) {
         coroutineScope.launch {
             try {
@@ -391,6 +552,17 @@ class FreeBudsManager(private val context: Context) {
             }
             pkg.commandId.contentEquals(HuaweiSppProtocol.CMD_ANC_NOTIFY) -> {
                 queryAnc()
+            }
+            // Dual Connect Responses & Events
+            pkg.commandId.contentEquals(HuaweiSppProtocol.CMD_DUAL_CONNECT_ENABLED_READ) -> {
+                parseDualConnectEnabled(pkg)
+            }
+            pkg.commandId.contentEquals(HuaweiSppProtocol.CMD_DUAL_CONNECT_ENUMERATE) -> {
+                parseDualConnectDeviceRow(pkg)
+            }
+            pkg.commandId.contentEquals(HuaweiSppProtocol.CMD_DUAL_CONNECT_CHANGE_EVENT) -> {
+                Log.d(TAG, "DualConnect change event received, refreshing...")
+                queryDualConnect()
             }
         }
     }

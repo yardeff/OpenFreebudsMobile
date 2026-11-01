@@ -18,6 +18,22 @@ data class AncState(
     val level: Int = 3 // 0: General, 1: Comfort, 2: Ultra, 3: Dynamic
 )
 
+data class DualConnectDevice(
+    val mac: String,
+    val name: String,
+    val isConnected: Boolean,
+    val isPlaying: Boolean,
+    val isPreferred: Boolean,
+    val autoConnect: Boolean? = null
+)
+
+data class DualConnectState(
+    val isSupported: Boolean = false,
+    val isEnabled: Boolean = true,
+    val devices: List<DualConnectDevice> = emptyList(),
+    val preferredMac: String = ""
+)
+
 data class DeviceInfo(
     val isLoaded: Boolean = false,
     val modelName: String = "",

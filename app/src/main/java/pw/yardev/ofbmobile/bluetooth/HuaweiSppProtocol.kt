@@ -12,6 +12,12 @@ object HuaweiSppProtocol {
     val CMD_ANC_READ = byteArrayOf(0x2B.toByte(), 0x2A.toByte())
     val CMD_ANC_SET = byteArrayOf(0x2B.toByte(), 0x04.toByte())
     val CMD_ANC_NOTIFY = byteArrayOf(0x2B.toByte(), 0x03.toByte())
+    val CMD_DUAL_CONNECT_ENABLED_READ = byteArrayOf(0x2B.toByte(), 0x2F.toByte())
+    val CMD_DUAL_CONNECT_ENABLED_WRITE = byteArrayOf(0x2B.toByte(), 0x2E.toByte())
+    val CMD_DUAL_CONNECT_ENUMERATE = byteArrayOf(0x2B.toByte(), 0x31.toByte())
+    val CMD_DUAL_CONNECT_PREFERRED_WRITE = byteArrayOf(0x2B.toByte(), 0x32.toByte())
+    val CMD_DUAL_CONNECT_EXECUTE = byteArrayOf(0x2B.toByte(), 0x33.toByte())
+    val CMD_DUAL_CONNECT_CHANGE_EVENT = byteArrayOf(0x2B.toByte(), 0x36.toByte())
 
     /**
      * Compute CRC16 XMODEM (poly 0x1021, init 0x0000)
