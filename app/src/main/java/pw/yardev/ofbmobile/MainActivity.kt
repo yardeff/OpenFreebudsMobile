@@ -67,6 +67,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        freeBudsManager.refreshPairedDevices()
+    }
+
     override fun onDestroy() {
         super.onDestroy()
         freeBudsManager.release()
@@ -173,9 +178,9 @@ fun HomeScreen(
                         modifier = Modifier.padding(start = 4.dp)
                     ) {
                         Icon(
-                            painter = painterResource(id = R.drawable.gs_audio_sharing_vd_theme_40),
+                            painter = painterResource(id = R.drawable.gs_tws_buds_vd_theme_24),
                             contentDescription = null,
-                            modifier = Modifier.size(26.dp),
+                            modifier = Modifier.size(28.dp),
                             tint = onSurfaceColor
                         )
                         Spacer(modifier = Modifier.width(12.dp))
@@ -321,40 +326,49 @@ fun DeviceHomeCard(
     val onSurfaceColor = MaterialTheme.colorScheme.onSurface
     val onSurfaceVariantColor = MaterialTheme.colorScheme.onSurfaceVariant
 
-    // Subtle gradient background when active
+    // Subtle gradient background matching Google Pixel Buds app aesthetics
     val cardBrush = if (isConnected) {
         if (isDark) {
             Brush.verticalGradient(
                 colors = listOf(
-                    Color(0xFF2B2D31),
-                    Color(0xFF23252A)
+                    Color(0xFF2E3035),
+                    Color(0xFF222428)
                 )
             )
         } else {
             Brush.verticalGradient(
                 colors = listOf(
-                    Color(0xFFECEFF1),
-                    Color(0xFFE2E7EB)
+                    Color(0xFFECEFF2),
+                    Color(0xFFD6DBE2)
                 )
             )
         }
     } else {
-        Brush.verticalGradient(
-            colors = listOf(
-                if (isDark) Color(0xFF26272B) else Color(0xFFF1F1F3),
-                if (isDark) Color(0xFF202124) else Color(0xFFEBEBEF)
+        if (isDark) {
+            Brush.verticalGradient(
+                colors = listOf(
+                    Color(0xFF262A3B),
+                    Color(0xFF1B1E2B)
+                )
             )
-        )
+        } else {
+            Brush.verticalGradient(
+                colors = listOf(
+                    Color(0xFFE4E8F7),
+                    Color(0xFF6A82C4)
+                )
+            )
+        }
     }
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(260.dp)
+            .height(270.dp)
             .clip(RoundedCornerShape(28.dp))
             .background(cardBrush)
-            .clickable { onClick() }
-            .padding(top = 20.dp, start = 20.dp, end = 20.dp, bottom = 0.dp)
+            .clickable(enabled = isConnected) { onClick() }
+            .padding(top = 22.dp, start = 22.dp, end = 22.dp, bottom = 0.dp)
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             // Header: Name + Status on left, Icon on right
@@ -367,7 +381,7 @@ fun DeviceHomeCard(
                         text = device.displayName,
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontWeight = FontWeight.SemiBold,
-                            fontSize = 18.sp,
+                            fontSize = 19.sp,
                             color = onSurfaceColor
                         )
                     )
@@ -375,8 +389,8 @@ fun DeviceHomeCard(
                         text = if (isConnected) "Active" else "Disconnected",
                         style = MaterialTheme.typography.bodySmall.copy(
                             fontSize = 14.sp,
-                            fontWeight = if (isConnected) FontWeight.Medium else FontWeight.Normal,
-                            color = if (isConnected) MaterialTheme.colorScheme.primary else onSurfaceVariantColor
+                            fontWeight = FontWeight.Normal,
+                            color = onSurfaceVariantColor
                         ),
                         modifier = Modifier.padding(top = 2.dp)
                     )
@@ -406,7 +420,7 @@ fun DeviceHomeCard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(175.dp),
+                    .height(185.dp),
                 contentAlignment = Alignment.BottomCenter
             ) {
                 Image(
@@ -415,7 +429,7 @@ fun DeviceHomeCard(
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(175.dp)
+                        .height(185.dp)
                 )
             }
         }
