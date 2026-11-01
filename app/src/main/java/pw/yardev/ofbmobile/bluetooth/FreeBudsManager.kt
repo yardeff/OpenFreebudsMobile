@@ -168,15 +168,22 @@ class FreeBudsManager(private val context: Context) {
 
     @SuppressLint("MissingPermission")
     fun connect(targetDevice: BluetoothDevice? = null) {
-        if (_connectionState.value is ConnectionState.Connecting) return
-        disconnectInternal(keepInfo = false)
-
         val device = targetDevice ?: findTargetDevice()
         if (device == null) {
             _connectionState.value = ConnectionState.Error("No paired FreeBuds found")
             refreshPairedDevices()
             return
         }
+
+        val current = _connectionState.value
+        if (current is ConnectionState.Connected && current.address.equals(device.address, ignoreCase = true)) {
+            // Already connected to this device, keep active session
+            Log.d(TAG, "Already connected to ${device.name} (${device.address})")
+            return
+        }
+
+        if (_connectionState.value is ConnectionState.Connecting) return
+        disconnectInternal(keepInfo = false)
 
         connectionJob = coroutineScope.launch {
             _connectionState.value = ConnectionState.Connecting

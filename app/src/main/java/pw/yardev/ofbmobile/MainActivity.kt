@@ -174,26 +174,15 @@ fun HomeScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
+                    Text(
+                        text = "My FreeBuds",
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontWeight = FontWeight.Normal,
+                            fontSize = 22.sp,
+                            color = onSurfaceColor
+                        ),
                         modifier = Modifier.padding(start = 4.dp)
-                    ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.gs_tws_buds_vd_theme_24),
-                            contentDescription = null,
-                            modifier = Modifier.size(28.dp),
-                            tint = onSurfaceColor
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Text(
-                            text = "My FreeBuds",
-                            style = MaterialTheme.typography.titleLarge.copy(
-                                fontWeight = FontWeight.Normal,
-                                fontSize = 22.sp,
-                                color = onSurfaceColor
-                            )
-                        )
-                    }
+                    )
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = backgroundColor
@@ -267,6 +256,7 @@ fun HomeScreen(
                         isConnected = isConnected,
                         onClick = {
                             if (isConnected) {
+                                freeBudsManager.connect(deviceItem.device)
                                 onOpenDevice(deviceItem)
                             } else {
                                 coroutineScope.launch {
@@ -311,8 +301,8 @@ fun DeviceHomeCard(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(295.dp)
-            .clip(RoundedCornerShape(32.dp))
+            .height(240.dp)
+            .clip(RoundedCornerShape(28.dp))
             .drawBehind {
                 // 1. Draw solid base card background
                 drawRect(baseBgColor)
@@ -338,7 +328,7 @@ fun DeviceHomeCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 22.dp, start = 22.dp, end = 22.dp),
+                    .padding(top = 18.dp, start = 22.dp, end = 22.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
@@ -379,13 +369,13 @@ fun DeviceHomeCard(
                 }
             }
 
-            Spacer(modifier = Modifier.weight(1f))
+            Spacer(modifier = Modifier.height(6.dp))
 
-            // Open case anchored and cropped to show upper half
+            // Open case anchored and cropped to show upper half at 78% width
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(210.dp),
+                    .weight(1f),
                 contentAlignment = Alignment.BottomCenter
             ) {
                 Image(
@@ -394,8 +384,8 @@ fun DeviceHomeCard(
                     contentScale = ContentScale.FillWidth,
                     alignment = Alignment.TopCenter,
                     modifier = Modifier
-                        .fillMaxWidth(0.95f)
-                        .offset(y = 52.dp)
+                        .fillMaxWidth(0.78f)
+                        .offset(y = 28.dp)
                 )
             }
         }
@@ -421,6 +411,13 @@ fun DeviceDetailsScreen(
     val deviceColor by freeBudsManager.deviceColor.collectAsState()
 
     val isConnected = connectionState is ConnectionState.Connected
+
+    // Automatically exit details screen back to Home when earbuds disconnect
+    LaunchedEffect(connectionState) {
+        if (connectionState is ConnectionState.Disconnected) {
+            onBack()
+        }
+    }
 
     var selectedAncMode by remember { mutableIntStateOf(0) }
     var inEarDetectionEnabled by remember { mutableStateOf(true) }
@@ -584,6 +581,7 @@ fun DeviceDetailsScreen(
                     onClick = {
                         if (isConnected) {
                             freeBudsManager.disconnect()
+                            onBack()
                         } else {
                             onRequestPermission()
                             freeBudsManager.connect()
