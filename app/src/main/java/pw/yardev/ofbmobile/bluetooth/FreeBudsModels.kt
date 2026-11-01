@@ -79,6 +79,42 @@ enum class LongTapAction(val code: Int, val title: String) {
     }
 }
 
+enum class AncCyclePreset(val code: Int, val title: String, val subtitle: String) {
+    ALL(2, "Все режимы", "Шумоподавление • Выключено • Прозрачность"),
+    OFF_AND_ANC(1, "Отключен и шумоподавление", "Выключено • Шумоподавление"),
+    AWARENESS_AND_ANC(3, "Прозрачность и шумоподавление", "Прозрачность • Шумоподавление"),
+    OFF_AND_AWARENESS(4, "Отключен и прозрачность", "Выключено • Прозрачность");
+
+    companion object {
+        fun fromCode(code: Int): AncCyclePreset = entries.firstOrNull { it.code == code } ?: ALL
+    }
+}
+
+enum class EqPreset(val id: Int, val title: String, val subtitle: String) {
+    DEFAULT(1, "По умолчанию", "Сбалансированное звучание для всех жанров"),
+    BASS_BOOST(2, "Усиление басов", "Глубокие и мощные низкие частоты"),
+    TREBLE_BOOST(3, "Усиление высоких", "Кристально чистые верхние частоты и детали"),
+    VOICES(9, "Голос", "Акцент на чистый вокал и подкасты");
+
+    companion object {
+        fun fromId(id: Int): EqPreset = entries.firstOrNull { it.id == id } ?: DEFAULT
+    }
+}
+
+enum class SoundQualityPreference(val id: Int, val title: String, val subtitle: String) {
+    QUALITY(1, "Приоритет качества звука (LDAC)", "Высокое разрешение до 96 кГц / 24 бит"),
+    CONNECTIVITY(0, "Приоритет стабильности соединения", "Оптимально в местах с большим количеством помех");
+
+    companion object {
+        fun fromId(id: Int): SoundQualityPreference = entries.firstOrNull { it.id == id } ?: QUALITY
+    }
+}
+
+data class SoundState(
+    val eqPreset: EqPreset = EqPreset.DEFAULT,
+    val qualityPreference: SoundQualityPreference = SoundQualityPreference.QUALITY
+)
+
 data class DeviceInfo(
     val isLoaded: Boolean = false,
     val modelName: String = "",

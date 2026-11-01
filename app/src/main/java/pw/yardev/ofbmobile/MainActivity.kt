@@ -10,6 +10,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -33,7 +35,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -44,6 +48,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlinx.coroutines.launch
 import pw.yardev.ofbmobile.bluetooth.*
 import pw.yardev.ofbmobile.ui.theme.OpenFreebudsMobileTheme
@@ -53,7 +60,17 @@ sealed interface Screen {
     data class Details(val device: PairedBudDevice) : Screen
     data class Multipoint(val device: PairedBudDevice) : Screen
     data class Gestures(val device: PairedBudDevice) : Screen
+    data class SoundQuality(val device: PairedBudDevice) : Screen
     data class AboutDevice(val device: PairedBudDevice) : Screen
+}
+
+fun Screen.hierarchyOrder(): Int = when (this) {
+    is Screen.Home -> 0
+    is Screen.Details -> 1
+    is Screen.Multipoint,
+    is Screen.Gestures,
+    is Screen.SoundQuality,
+    is Screen.AboutDevice -> 2
 }
 
 enum class EarbudSide {
@@ -133,81 +150,133 @@ fun MainAppNavigation(freeBudsManager: FreeBudsManager) {
         }
     }
 
-    when (val s = currentScreen) {
-        is Screen.Home -> {
-            HomeScreen(
-                freeBudsManager = freeBudsManager,
-                onOpenDevice = { budDevice ->
-                    currentScreen = Screen.Details(budDevice)
-                },
-                onRequestPermission = {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        launcher.launch(Manifest.permission.BLUETOOTH_CONNECT)
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background
+    ) {
+        AnimatedContent(
+            targetState = currentScreen,
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background),
+            transitionSpec = {
+                val isBack = targetState.hierarchyOrder() < initialState.hierarchyOrder()
+                if (isBack) {
+                    (slideInHorizontally(
+                        animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
+                        initialOffsetX = { fullWidth -> -fullWidth / 4 }
+                    ) + fadeIn(animationSpec = tween(durationMillis = 200))).togetherWith(
+                        slideOutHorizontally(
+                            animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
+                            targetOffsetX = { fullWidth -> fullWidth }
+                        ) + fadeOut(animationSpec = tween(durationMillis = 200))
+                    )
+                } else {
+                    (slideInHorizontally(
+                        animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
+                        initialOffsetX = { fullWidth -> fullWidth }
+                    ) + fadeIn(animationSpec = tween(durationMillis = 200))).togetherWith(
+                        slideOutHorizontally(
+                            animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
+                            targetOffsetX = { fullWidth -> -fullWidth / 4 }
+                        ) + fadeOut(animationSpec = tween(durationMillis = 200))
+                    )
+                }
+            },
+            label = "ScreenTransition"
+        ) { s ->
+            when (s) {
+                is Screen.Home -> {
+                    HomeScreen(
+                        freeBudsManager = freeBudsManager,
+                        onOpenDevice = { budDevice ->
+                            currentScreen = Screen.Details(budDevice)
+                        },
+                        onRequestPermission = {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                launcher.launch(Manifest.permission.BLUETOOTH_CONNECT)
+                            }
+                        }
+                    )
+                }
+                is Screen.Details -> {
+                    BackHandler {
+                        currentScreen = Screen.Home
                     }
+                    DeviceDetailsScreen(
+                        device = s.device,
+                        freeBudsManager = freeBudsManager,
+                        onBack = {
+                            currentScreen = Screen.Home
+                        },
+                        onOpenMultipoint = {
+                            currentScreen = Screen.Multipoint(s.device)
+                        },
+                        onOpenGestures = {
+                            currentScreen = Screen.Gestures(s.device)
+                        },
+                        onOpenSoundQuality = {
+                            currentScreen = Screen.SoundQuality(s.device)
+                        },
+                        onOpenAboutDevice = {
+                            currentScreen = Screen.AboutDevice(s.device)
+                        },
+                        onRequestPermission = {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                launcher.launch(Manifest.permission.BLUETOOTH_CONNECT)
+                            }
+                        }
+                    )
                 }
-            )
-        }
-        is Screen.Details -> {
-            BackHandler {
-                currentScreen = Screen.Home
-            }
-            DeviceDetailsScreen(
-                device = s.device,
-                freeBudsManager = freeBudsManager,
-                onBack = {
-                    currentScreen = Screen.Home
-                },
-                onOpenMultipoint = {
-                    currentScreen = Screen.Multipoint(s.device)
-                },
-                onOpenGestures = {
-                    currentScreen = Screen.Gestures(s.device)
-                },
-                onOpenAboutDevice = {
-                    currentScreen = Screen.AboutDevice(s.device)
-                },
-                onRequestPermission = {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        launcher.launch(Manifest.permission.BLUETOOTH_CONNECT)
+                is Screen.Multipoint -> {
+                    BackHandler {
+                        currentScreen = Screen.Details(s.device)
                     }
+                    MultipointScreen(
+                        device = s.device,
+                        freeBudsManager = freeBudsManager,
+                        onBack = {
+                            currentScreen = Screen.Details(s.device)
+                        }
+                    )
                 }
-            )
-        }
-        is Screen.Multipoint -> {
-            BackHandler {
-                currentScreen = Screen.Details(s.device)
+                is Screen.Gestures -> {
+                    BackHandler {
+                        currentScreen = Screen.Details(s.device)
+                    }
+                    GesturesScreen(
+                        device = s.device,
+                        freeBudsManager = freeBudsManager,
+                        onBack = {
+                            currentScreen = Screen.Details(s.device)
+                        }
+                    )
+                }
+                is Screen.SoundQuality -> {
+                    BackHandler {
+                        currentScreen = Screen.Details(s.device)
+                    }
+                    SoundQualityScreen(
+                        device = s.device,
+                        freeBudsManager = freeBudsManager,
+                        onBack = {
+                            currentScreen = Screen.Details(s.device)
+                        }
+                    )
+                }
+                is Screen.AboutDevice -> {
+                    BackHandler {
+                        currentScreen = Screen.Details(s.device)
+                    }
+                    AboutDeviceScreen(
+                        device = s.device,
+                        freeBudsManager = freeBudsManager,
+                        onBack = {
+                            currentScreen = Screen.Details(s.device)
+                        }
+                    )
+                }
             }
-            MultipointScreen(
-                device = s.device,
-                freeBudsManager = freeBudsManager,
-                onBack = {
-                    currentScreen = Screen.Details(s.device)
-                }
-            )
-        }
-        is Screen.Gestures -> {
-            BackHandler {
-                currentScreen = Screen.Details(s.device)
-            }
-            GesturesScreen(
-                device = s.device,
-                freeBudsManager = freeBudsManager,
-                onBack = {
-                    currentScreen = Screen.Details(s.device)
-                }
-            )
-        }
-        is Screen.AboutDevice -> {
-            BackHandler {
-                currentScreen = Screen.Details(s.device)
-            }
-            AboutDeviceScreen(
-                device = s.device,
-                freeBudsManager = freeBudsManager,
-                onBack = {
-                    currentScreen = Screen.Details(s.device)
-                }
-            )
         }
     }
 }
@@ -465,6 +534,7 @@ fun DeviceDetailsScreen(
     onBack: () -> Unit,
     onOpenMultipoint: () -> Unit,
     onOpenGestures: () -> Unit,
+    onOpenSoundQuality: () -> Unit,
     onOpenAboutDevice: () -> Unit,
     onRequestPermission: () -> Unit = {}
 ) {
@@ -478,6 +548,7 @@ fun DeviceDetailsScreen(
     val ancState by freeBudsManager.ancState.collectAsState()
     val dualConnectState by freeBudsManager.dualConnectState.collectAsState()
     val autoPauseEnabled by freeBudsManager.autoPauseState.collectAsState()
+    val soundState by freeBudsManager.soundState.collectAsState()
 
     val isConnected = connectionState is ConnectionState.Connected
 
@@ -836,6 +907,26 @@ fun DeviceDetailsScreen(
                         title = "Gestures",
                         subtitle = "Double-tap, triple-tap, touch & hold, swipe",
                         onClick = onOpenGestures,
+                        trailing = {
+                            Icon(
+                                painter = painterResource(id = R.drawable.gs_chevron_right_vd_theme_24),
+                                contentDescription = null,
+                                tint = onSurfaceVariantColor,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    )
+
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    )
+
+                    StockMoreControlRow(
+                        drawableRes = R.drawable.gs_graphic_eq_vd_theme_24,
+                        title = "Sound quality & effects",
+                        subtitle = "${soundState.eqPreset.title} • ${if (soundState.qualityPreference == SoundQualityPreference.QUALITY) "LDAC" else "Stability"}",
+                        onClick = onOpenSoundQuality,
                         trailing = {
                             Icon(
                                 painter = painterResource(id = R.drawable.gs_chevron_right_vd_theme_24),
@@ -1239,6 +1330,8 @@ fun DualConnectDeviceRow(
                         color = onSurfaceVariantColor
                     ),
                     maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 2.dp)
                 )
             }
@@ -1252,7 +1345,7 @@ fun DualConnectDeviceRow(
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                     shape = RoundedCornerShape(17.dp)
                 ) {
-                    Text("Disconnect", fontSize = 12.sp)
+                    Text("Disconnect", fontSize = 12.sp, maxLines = 1, softWrap = false)
                 }
             } else {
                 Button(
@@ -1261,7 +1354,7 @@ fun DualConnectDeviceRow(
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                     shape = RoundedCornerShape(17.dp)
                 ) {
-                    Text("Connect", fontSize = 12.sp)
+                    Text("Connect", fontSize = 12.sp, maxLines = 1, softWrap = false)
                 }
             }
 
@@ -1574,141 +1667,32 @@ fun GesturesScreen(
                     .padding(bottom = 8.dp)
             )
 
-            // ANC Cycle Modes Checkbox Card (Exactly like user screenshot 1 / Pixel Buds)
+            // ANC Cycle Modes Card (Matching OpenFreebuds preset list)
+            val currentCyclePreset = AncCyclePreset.fromCode(gesturesState.ancCycleCode)
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(24.dp),
                 colors = CardDefaults.cardColors(containerColor = surfaceContainer),
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 8.dp)
-                ) {
-                    val ancCycle = gesturesState.ancCycleCode
-                    val isAncChecked = ancCycle in listOf(1, 2, 3)
-                    val isOffChecked = ancCycle in listOf(1, 2, 4)
-                    val isAwarenessChecked = ancCycle in listOf(2, 3, 4)
-
-                    fun updateCycle(newAnc: Boolean, newOff: Boolean, newAwareness: Boolean) {
-                        val count = (if (newAnc) 1 else 0) + (if (newOff) 1 else 0) + (if (newAwareness) 1 else 0)
-                        if (count < 2) return
-
-                        val targetCode = when {
-                            newAnc && newOff && newAwareness -> 2
-                            newAnc && newOff -> 1
-                            newAnc && newAwareness -> 3
-                            newOff && newAwareness -> 4
-                            else -> 2
-                        }
-                        freeBudsManager.setAncCycleCode(targetCode)
-                    }
-
-                    // 1. Noise cancellation checkbox
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { updateCycle(!isAncChecked, isOffChecked, isAwarenessChecked) }
-                            .padding(horizontal = 20.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                StockMoreControlRow(
+                    drawableRes = R.drawable.gs_noise_adaptive_vd_theme_24,
+                    title = "ANC cycle modes",
+                    subtitle = currentCyclePreset.title,
+                    onClick = { dialogActionType = "anc_cycle" },
+                    trailing = {
                         Icon(
-                            painter = painterResource(id = R.drawable.gs_noise_control_on_vd_theme_24),
+                            painter = painterResource(id = R.drawable.gs_chevron_right_vd_theme_24),
                             contentDescription = null,
-                            tint = onSurfaceColor,
-                            modifier = Modifier.size(24.dp)
-                        )
-                        Spacer(modifier = Modifier.width(16.dp))
-                        Text(
-                            text = "Noise cancellation",
-                            style = MaterialTheme.typography.bodyMedium.copy(
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 15.sp,
-                                color = onSurfaceColor
-                            ),
-                            modifier = Modifier.weight(1f)
-                        )
-                        Checkbox(
-                            checked = isAncChecked,
-                            onCheckedChange = { updateCycle(it, isOffChecked, isAwarenessChecked) }
+                            tint = onSurfaceVariantColor,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
-
-                    HorizontalDivider(
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
-                        modifier = Modifier.padding(horizontal = 16.dp)
-                    )
-
-                    // 2. Off checkbox
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { updateCycle(isAncChecked, !isOffChecked, isAwarenessChecked) }
-                            .padding(horizontal = 20.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.gs_noise_control_off_vd_theme_24),
-                            contentDescription = null,
-                            tint = onSurfaceColor,
-                            modifier = Modifier.size(24.dp)
-                        )
-                        Spacer(modifier = Modifier.width(16.dp))
-                        Text(
-                            text = "Off",
-                            style = MaterialTheme.typography.bodyMedium.copy(
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 15.sp,
-                                color = onSurfaceColor
-                            ),
-                            modifier = Modifier.weight(1f)
-                        )
-                        Checkbox(
-                            checked = isOffChecked,
-                            onCheckedChange = { updateCycle(isAncChecked, it, isAwarenessChecked) }
-                        )
-                    }
-
-                    HorizontalDivider(
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
-                        modifier = Modifier.padding(horizontal = 16.dp)
-                    )
-
-                    // 3. Awareness / Transparency checkbox
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { updateCycle(isAncChecked, isOffChecked, !isAwarenessChecked) }
-                            .padding(horizontal = 20.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.gs_noise_aware_vd_theme_24),
-                            contentDescription = null,
-                            tint = onSurfaceColor,
-                            modifier = Modifier.size(24.dp)
-                        )
-                        Spacer(modifier = Modifier.width(16.dp))
-                        Text(
-                            text = "Awareness",
-                            style = MaterialTheme.typography.bodyMedium.copy(
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 15.sp,
-                                color = onSurfaceColor
-                            ),
-                            modifier = Modifier.weight(1f)
-                        )
-                        Checkbox(
-                            checked = isAwarenessChecked,
-                            onCheckedChange = { updateCycle(isAncChecked, isOffChecked, it) }
-                        )
-                    }
-                }
+                )
             }
 
             Text(
-                text = "Press and hold to cycle between the selected active noise control modes",
+                text = "Select which noise control modes to cycle between when pressing and holding the earbud",
                 style = MaterialTheme.typography.bodySmall.copy(
                     fontSize = 12.sp,
                     color = onSurfaceVariantColor,
@@ -1716,7 +1700,7 @@ fun GesturesScreen(
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 8.dp, start = 8.dp, end = 8.dp)
+                    .padding(top = 6.dp, start = 8.dp, end = 8.dp)
             )
 
             Spacer(modifier = Modifier.height(20.dp))
@@ -1772,15 +1756,16 @@ fun GesturesScreen(
         }
     }
 
-    // Modal dialog for selecting gesture action
+    // Modal BottomSheet for selecting gesture action or ANC cycle preset
     if (dialogActionType != null) {
         val isLeft = selectedEarbud == EarbudSide.LEFT
         when (dialogActionType) {
             "double" -> {
                 val current = DoubleTapAction.fromCode(if (isLeft) gesturesState.doubleTapLeft else gesturesState.doubleTapRight)
-                GestureOptionSelectionDialog(
+                GestureOptionBottomSheet(
                     title = "Double-tap action",
-                    options = DoubleTapAction.entries.map { it.title to it },
+                    subtitle = "Choose what happens when you double-tap the ${if (isLeft) "left" else "right"} earbud",
+                    options = DoubleTapAction.entries.map { it.title to ("" to it) },
                     selectedOption = current,
                     onDismiss = { dialogActionType = null },
                     onSelect = { action ->
@@ -1791,9 +1776,10 @@ fun GesturesScreen(
             }
             "triple" -> {
                 val current = TripleTapAction.fromCode(if (isLeft) gesturesState.tripleTapLeft else gesturesState.tripleTapRight)
-                GestureOptionSelectionDialog(
+                GestureOptionBottomSheet(
                     title = "Triple-tap action",
-                    options = TripleTapAction.entries.map { it.title to it },
+                    subtitle = "Choose what happens when you triple-tap the ${if (isLeft) "left" else "right"} earbud",
+                    options = TripleTapAction.entries.map { it.title to ("" to it) },
                     selectedOption = current,
                     onDismiss = { dialogActionType = null },
                     onSelect = { action ->
@@ -1804,14 +1790,29 @@ fun GesturesScreen(
             }
             "long" -> {
                 val current = LongTapAction.fromCode(if (isLeft) gesturesState.longTapLeft else gesturesState.longTapRight)
-                GestureOptionSelectionDialog(
+                GestureOptionBottomSheet(
                     title = "Touch & hold action",
-                    options = LongTapAction.entries.map { it.title to it },
+                    subtitle = "Choose what happens when you press and hold the ${if (isLeft) "left" else "right"} earbud",
+                    options = LongTapAction.entries.map { it.title to ("" to it) },
                     selectedOption = current,
                     onDismiss = { dialogActionType = null },
                     onSelect = { action ->
                         dialogActionType = null
                         freeBudsManager.setLongTap(isLeft, action.code)
+                    }
+                )
+            }
+            "anc_cycle" -> {
+                val current = AncCyclePreset.fromCode(gesturesState.ancCycleCode)
+                GestureOptionBottomSheet(
+                    title = "ANC cycle modes",
+                    subtitle = "Select which modes to cycle through when pressing and holding",
+                    options = AncCyclePreset.entries.map { it.title to (it.subtitle to it) },
+                    selectedOption = current,
+                    onDismiss = { dialogActionType = null },
+                    onSelect = { preset ->
+                        dialogActionType = null
+                        freeBudsManager.setAncCycleCode(preset.code)
                     }
                 )
             }
@@ -1872,59 +1873,305 @@ fun EarbudSelectorCard(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun <T> GestureOptionSelectionDialog(
+fun <T> GestureOptionBottomSheet(
     title: String,
-    options: List<Pair<String, T>>,
+    subtitle: String? = null,
+    options: List<Pair<String, Pair<String, T>>>,
     selectedOption: T,
     onDismiss: () -> Unit,
     onSelect: (T) -> Unit
 ) {
-    AlertDialog(
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        title = {
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp)
+                .padding(bottom = 36.dp)
+        ) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleLarge.copy(
                     fontWeight = FontWeight.Bold,
-                    fontSize = 20.sp
+                    fontSize = 20.sp,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
             )
-        },
-        text = {
+
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    ),
+                    modifier = Modifier.padding(top = 4.dp, bottom = 12.dp)
+                )
+            } else {
+                Spacer(modifier = Modifier.height(12.dp))
+            }
+
             Column(modifier = Modifier.fillMaxWidth()) {
-                options.forEach { (label, option) ->
+                options.forEach { (label, subAndOption) ->
+                    val (sub, option) = subAndOption
                     val isSelected = option == selectedOption
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(16.dp))
                             .clickable { onSelect(option) }
-                            .padding(vertical = 12.dp, horizontal = 8.dp),
+                            .padding(vertical = 12.dp, horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         RadioButton(
                             selected = isSelected,
                             onClick = { onSelect(option) }
                         )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.bodyLarge.copy(
-                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                color = MaterialTheme.colorScheme.onSurface
+                        Spacer(modifier = Modifier.width(14.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.bodyLarge.copy(
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                    fontSize = 15.sp,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
                             )
-                        )
+                            if (sub.isNotBlank()) {
+                                Text(
+                                    text = sub,
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        fontSize = 12.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    ),
+                                    modifier = Modifier.padding(top = 2.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel")
-            }
         }
-    )
+    }
+}
+
+/**
+ * Screen 5: Dedicated Sound Quality & Audio Effects Screen
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SoundQualityScreen(
+    device: PairedBudDevice,
+    freeBudsManager: FreeBudsManager,
+    onBack: () -> Unit
+) {
+    val soundState by freeBudsManager.soundState.collectAsState()
+    val isDark = isSystemInDarkTheme()
+
+    val backgroundColor = MaterialTheme.colorScheme.background
+    val surfaceContainer = MaterialTheme.colorScheme.surfaceContainer
+    val surfaceContainerHigh = MaterialTheme.colorScheme.surfaceContainerHigh
+    val onSurfaceColor = MaterialTheme.colorScheme.onSurface
+    val onSurfaceVariantColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val primaryColor = MaterialTheme.colorScheme.primary
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                navigationIcon = {
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier
+                            .padding(start = 8.dp)
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(surfaceContainerHigh)
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.gs_arrow_back_vd_theme_24),
+                            contentDescription = "Back",
+                            modifier = Modifier.size(22.dp),
+                            tint = onSurfaceColor
+                        )
+                    }
+                },
+                title = {
+                    Text(
+                        text = "Sound quality & effects",
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 22.sp,
+                            color = onSurfaceColor
+                        ),
+                        modifier = Modifier.padding(start = 6.dp)
+                    )
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = backgroundColor)
+            )
+        },
+        containerColor = backgroundColor
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // 1. Equalizer Section (Пресеты звука)
+            Text(
+                text = "Equalizer presets",
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = onSurfaceVariantColor
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp)
+            )
+
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(containerColor = surfaceContainer),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+            ) {
+                Column(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                    EqPreset.entries.forEachIndexed { index, preset ->
+                        if (index > 0) {
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
+                                modifier = Modifier.padding(horizontal = 16.dp)
+                            )
+                        }
+                        val isSelected = soundState.eqPreset == preset
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { freeBudsManager.setEqPreset(preset) }
+                                .padding(horizontal = 18.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.gs_graphic_eq_vd_theme_24),
+                                contentDescription = null,
+                                tint = if (isSelected) primaryColor else onSurfaceVariantColor,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Spacer(modifier = Modifier.width(16.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = preset.title,
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                                        fontSize = 15.sp,
+                                        color = if (isSelected) primaryColor else onSurfaceColor
+                                    )
+                                )
+                                Text(
+                                    text = preset.subtitle,
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        fontSize = 12.sp,
+                                        color = onSurfaceVariantColor
+                                    ),
+                                    modifier = Modifier.padding(top = 2.dp)
+                                )
+                            }
+                            RadioButton(
+                                selected = isSelected,
+                                onClick = { freeBudsManager.setEqPreset(preset) }
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(28.dp))
+
+            // 2. Sound Quality Preference (Приоритет качества звука / LDAC)
+            Text(
+                text = "Sound quality priority",
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = onSurfaceVariantColor
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp)
+            )
+
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(containerColor = surfaceContainer),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+            ) {
+                Column(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                    SoundQualityPreference.entries.forEachIndexed { index, pref ->
+                        if (index > 0) {
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
+                                modifier = Modifier.padding(horizontal = 16.dp)
+                            )
+                        }
+                        val isSelected = soundState.qualityPreference == pref
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { freeBudsManager.setSoundQualityPreference(pref) }
+                                .padding(horizontal = 18.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                painter = painterResource(
+                                    id = if (pref == SoundQualityPreference.QUALITY) R.drawable.gs_spark_vd_theme_40 else R.drawable.gs_bluetooth_connected_vd_theme_24
+                                ),
+                                contentDescription = null,
+                                tint = if (isSelected) primaryColor else onSurfaceVariantColor,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Spacer(modifier = Modifier.width(16.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = pref.title,
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                                        fontSize = 15.sp,
+                                        color = if (isSelected) primaryColor else onSurfaceColor
+                                    )
+                                )
+                                Text(
+                                    text = pref.subtitle,
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        fontSize = 12.sp,
+                                        color = onSurfaceVariantColor
+                                    ),
+                                    modifier = Modifier.padding(top = 2.dp)
+                                )
+                            }
+                            RadioButton(
+                                selected = isSelected,
+                                onClick = { freeBudsManager.setSoundQualityPreference(pref) }
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(48.dp))
+        }
+    }
 }
 
 /**
@@ -2248,7 +2495,8 @@ data class AncModeItem(
 )
 
 /**
- * Battery Gauge with Green Ring and Real Photorealistic Image of Earbud / Case
+ * Battery Gauge with Material 3 Expressive Wavy Indicator on Charging,
+ * Dynamic Green/Yellow/Red Battery Colors, and Photorealistic Earbud/Case Image
  */
 @Composable
 fun StockPhotorealisticBatteryGauge(
@@ -2258,9 +2506,25 @@ fun StockPhotorealisticBatteryGauge(
     isCharging: Boolean = false,
     isCase: Boolean = false
 ) {
-    val greenColor = Color(0xFF34A853) // Google Green
-    val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f)
     val displayPercentage = percentage ?: 0
+    val batteryColor = when {
+        percentage == null -> MaterialTheme.colorScheme.outlineVariant
+        percentage > 40 -> Color(0xFF34A853) // Google Green
+        percentage > 15 -> Color(0xFFFBBC04) // Amber / Warning
+        else -> Color(0xFFEA4335) // Red / Low
+    }
+    val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f)
+
+    val infiniteTransition = rememberInfiniteTransition(label = "ChargingWaveTransition")
+    val wavePhase by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2 * PI).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "WavePhase"
+    )
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -2273,6 +2537,7 @@ fun StockPhotorealisticBatteryGauge(
             Canvas(modifier = Modifier.fillMaxSize().padding(5.dp)) {
                 val strokeWidth = 5.dp.toPx()
                 val radius = (size.minDimension - strokeWidth) / 2
+                val centerOffset = center
                 val topLeft = Offset(strokeWidth / 2, strokeWidth / 2)
                 val arcSize = Size(radius * 2, radius * 2)
 
@@ -2289,20 +2554,56 @@ fun StockPhotorealisticBatteryGauge(
 
                 // Progress (only if percentage is valid)
                 if (displayPercentage > 0) {
-                    val sweep = (displayPercentage / 100f) * 360f
-                    drawArc(
-                        color = greenColor,
-                        startAngle = -90f,
-                        sweepAngle = sweep,
-                        useCenter = false,
-                        topLeft = topLeft,
-                        size = arcSize,
-                        style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
-                    )
+                    val sweepAngleDeg = (displayPercentage / 100f) * 360f
+
+                    if (isCharging) {
+                        // Material 3 Expressive Wavy Indicator
+                        val waveCycles = 12f // 12 waves around 360 degrees
+                        val waveAmp = 2.4.dp.toPx()
+                        val steps = (sweepAngleDeg * 1.5f).toInt().coerceAtLeast(16)
+                        val path = Path()
+
+                        for (i in 0..steps) {
+                            val currentDeg = -90f + (sweepAngleDeg * i / steps)
+                            val rad = Math.toRadians(currentDeg.toDouble())
+                            // Modulate radius with animated sine wave
+                            val wave = sin(rad * waveCycles - wavePhase).toFloat() * waveAmp
+                            val r = radius + wave
+                            val x = centerOffset.x + r * cos(rad).toFloat()
+                            val y = centerOffset.y + r * sin(rad).toFloat()
+
+                            if (i == 0) {
+                                path.moveTo(x, y)
+                            } else {
+                                path.lineTo(x, y)
+                            }
+                        }
+
+                        drawPath(
+                            path = path,
+                            color = batteryColor,
+                            style = Stroke(
+                                width = strokeWidth,
+                                cap = StrokeCap.Round,
+                                join = StrokeJoin.Round
+                            )
+                        )
+                    } else {
+                        // Standard smooth rounded arc
+                        drawArc(
+                            color = batteryColor,
+                            startAngle = -90f,
+                            sweepAngle = sweepAngleDeg,
+                            useCenter = false,
+                            topLeft = topLeft,
+                            size = arcSize,
+                            style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+                        )
+                    }
                 }
             }
 
-            // Green battery badge at 12 o'clock if charging
+            // Battery badge at 12 o'clock if charging
             if (isCharging) {
                 Box(
                     modifier = Modifier
@@ -2310,7 +2611,7 @@ fun StockPhotorealisticBatteryGauge(
                         .offset(y = (-3).dp)
                         .size(16.dp)
                         .clip(CircleShape)
-                        .background(greenColor),
+                        .background(batteryColor),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(

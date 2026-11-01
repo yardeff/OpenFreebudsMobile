@@ -57,6 +57,9 @@ class FreeBudsManager(private val context: Context) {
     private val _gesturesState = MutableStateFlow(GesturesState())
     val gesturesState: StateFlow<GesturesState> = _gesturesState.asStateFlow()
 
+    private val _soundState = MutableStateFlow(SoundState())
+    val soundState: StateFlow<SoundState> = _soundState.asStateFlow()
+
     private val pendingDualConnectDevices = mutableMapOf<Int, DualConnectDevice>()
     private var dualConnectExpectedCount = 0
 
@@ -261,13 +264,14 @@ class FreeBudsManager(private val context: Context) {
             _connectionState.value = ConnectionState.Connected(deviceName, device.address)
             refreshPairedDevices()
 
-            // Request initial Info & Battery & ANC & DualConnect & AutoPause & Gestures
+            // Request initial Info & Battery & ANC & DualConnect & AutoPause & Gestures & Sound
             queryDeviceInfo()
             queryBattery()
             queryAnc()
             queryDualConnect()
             queryAutoPause()
             queryGestures()
+            querySoundSettings()
 
             // Start background polling to keep battery state live
             startPolling()
@@ -471,6 +475,49 @@ class FreeBudsManager(private val context: Context) {
                 sendReadRequest(HuaweiSppProtocol.CMD_SWIPE_READ, listOf(1, 2))
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to set swipe: ${e.message}")
+            }
+        }
+    }
+
+    fun querySoundSettings() {
+        sendReadRequest(HuaweiSppProtocol.CMD_EQ_READ, listOf(1, 2, 3))
+        sendReadRequest(HuaweiSppProtocol.CMD_SOUND_QUALITY_READ, listOf(1))
+    }
+
+    fun setEqPreset(preset: EqPreset) {
+        coroutineScope.launch {
+            try {
+                val pkg = HuaweiSppProtocol.buildPackage(
+                    HuaweiSppProtocol.CMD_EQ_WRITE,
+                    listOf(Pair(1, byteArrayOf(preset.id.toByte())))
+                )
+                outputStream?.write(pkg)
+                outputStream?.flush()
+                _soundState.update { it.copy(eqPreset = preset) }
+                Log.d(TAG, "TX EQ Preset write: ${preset.title} (${preset.id})")
+                delay(200)
+                sendReadRequest(HuaweiSppProtocol.CMD_EQ_READ, listOf(1, 2, 3))
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to set EQ preset: ${e.message}")
+            }
+        }
+    }
+
+    fun setSoundQualityPreference(pref: SoundQualityPreference) {
+        coroutineScope.launch {
+            try {
+                val pkg = HuaweiSppProtocol.buildPackage(
+                    HuaweiSppProtocol.CMD_SOUND_QUALITY_WRITE,
+                    listOf(Pair(1, byteArrayOf(pref.id.toByte())))
+                )
+                outputStream?.write(pkg)
+                outputStream?.flush()
+                _soundState.update { it.copy(qualityPreference = pref) }
+                Log.d(TAG, "TX Sound Quality Preference write: ${pref.title} (${pref.id})")
+                delay(200)
+                sendReadRequest(HuaweiSppProtocol.CMD_SOUND_QUALITY_READ, listOf(1))
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to set sound quality preference: ${e.message}")
             }
         }
     }
@@ -765,6 +812,23 @@ class FreeBudsManager(private val context: Context) {
                     val code = p[0].toInt()
                     _gesturesState.update { it.copy(swipeGesture = code) }
                     Log.d(TAG, "Parsed Swipe: $code")
+                }
+            }
+            // Equalizer & Sound Quality
+            pkg.commandId.contentEquals(HuaweiSppProtocol.CMD_EQ_READ) -> {
+                val p = pkg.parameters[2] ?: pkg.parameters[1]
+                if (p != null && p.isNotEmpty()) {
+                    val modeId = p[0].toInt()
+                    _soundState.update { it.copy(eqPreset = EqPreset.fromId(modeId)) }
+                    Log.d(TAG, "Parsed EQ preset: $modeId (${_soundState.value.eqPreset.title})")
+                }
+            }
+            pkg.commandId.contentEquals(HuaweiSppProtocol.CMD_SOUND_QUALITY_READ) -> {
+                val p = pkg.parameters[2] ?: pkg.parameters[1]
+                if (p != null && p.isNotEmpty()) {
+                    val prefId = p[0].toInt()
+                    _soundState.update { it.copy(qualityPreference = SoundQualityPreference.fromId(prefId)) }
+                    Log.d(TAG, "Parsed Sound Quality Preference: $prefId (${_soundState.value.qualityPreference.title})")
                 }
             }
         }
