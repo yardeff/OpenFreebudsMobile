@@ -12,9 +12,11 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
@@ -25,6 +27,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.rounded.BatteryChargingFull
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -84,7 +87,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        freeBudsManager = FreeBudsManager(this)
+        freeBudsManager = (application as OpenFreebudsApp).freeBudsManager
 
         setContent {
             OpenFreebudsMobileTheme {
@@ -100,7 +103,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
-        freeBudsManager.release()
+        // Keep freeBudsManager alive in application scope for Widget and Quick Settings Tile
     }
 }
 
@@ -879,7 +882,7 @@ fun DeviceDetailsScreen(
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(28.dp),
+                shape = RoundedCornerShape(32.dp),
                 colors = CardDefaults.cardColors(
                     containerColor = surfaceContainer
                 ),
@@ -2060,55 +2063,96 @@ fun SoundQualityScreen(
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(24.dp),
+                shape = RoundedCornerShape(32.dp),
                 colors = CardDefaults.cardColors(containerColor = surfaceContainer),
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
             ) {
-                Column(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                    EqPreset.entries.forEachIndexed { index, preset ->
-                        if (index > 0) {
-                            HorizontalDivider(
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
-                                modifier = Modifier.padding(horizontal = 16.dp)
-                            )
-                        }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    EqPreset.entries.forEach { preset ->
                         val isSelected = soundState.eqPreset == preset
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { freeBudsManager.setEqPreset(preset) }
-                                .padding(horizontal = 18.dp, vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                        val tileBg = if (isSelected) {
+                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isDark) 0.35f else 0.45f)
+                        } else {
+                            Color.Transparent
+                        }
+                        val tileBorder = if (isSelected) {
+                            BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
+                        } else {
+                            null
+                        }
+
+                        Surface(
+                            onClick = { freeBudsManager.setEqPreset(preset) },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(20.dp),
+                            color = tileBg,
+                            border = tileBorder
                         ) {
-                            Icon(
-                                painter = painterResource(id = R.drawable.gs_graphic_eq_vd_theme_24),
-                                contentDescription = null,
-                                tint = if (isSelected) primaryColor else onSurfaceVariantColor,
-                                modifier = Modifier.size(22.dp)
-                            )
-                            Spacer(modifier = Modifier.width(16.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = preset.title,
-                                    style = MaterialTheme.typography.bodyMedium.copy(
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                                        fontSize = 15.sp,
-                                        color = if (isSelected) primaryColor else onSurfaceColor
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(
+                                            if (isSelected) MaterialTheme.colorScheme.primary else surfaceContainerHigh
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        painter = painterResource(id = R.drawable.gs_graphic_eq_vd_theme_24),
+                                        contentDescription = null,
+                                        tint = if (isSelected) MaterialTheme.colorScheme.onPrimary else onSurfaceVariantColor,
+                                        modifier = Modifier.size(20.dp)
                                     )
-                                )
-                                Text(
-                                    text = preset.subtitle,
-                                    style = MaterialTheme.typography.bodySmall.copy(
-                                        fontSize = 12.sp,
-                                        color = onSurfaceVariantColor
-                                    ),
-                                    modifier = Modifier.padding(top = 2.dp)
-                                )
+                                }
+
+                                Spacer(modifier = Modifier.width(14.dp))
+
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = preset.title,
+                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                                            fontSize = 15.sp,
+                                            color = if (isSelected) primaryColor else onSurfaceColor
+                                        )
+                                    )
+                                    Text(
+                                        text = preset.subtitle,
+                                        style = MaterialTheme.typography.bodySmall.copy(
+                                            fontSize = 12.sp,
+                                            color = onSurfaceVariantColor
+                                        ),
+                                        modifier = Modifier.padding(top = 2.dp)
+                                    )
+                                }
+
+                                if (isSelected) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.CheckCircle,
+                                        contentDescription = "Selected",
+                                        tint = primaryColor,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                } else {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(20.dp)
+                                            .clip(CircleShape)
+                                            .border(1.5.dp, onSurfaceVariantColor.copy(alpha = 0.4f), CircleShape)
+                                    )
+                                }
                             }
-                            RadioButton(
-                                selected = isSelected,
-                                onClick = { freeBudsManager.setEqPreset(preset) }
-                            )
                         }
                     }
                 }
@@ -2131,57 +2175,98 @@ fun SoundQualityScreen(
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(24.dp),
+                shape = RoundedCornerShape(32.dp),
                 colors = CardDefaults.cardColors(containerColor = surfaceContainer),
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
             ) {
-                Column(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                    SoundQualityPreference.entries.forEachIndexed { index, pref ->
-                        if (index > 0) {
-                            HorizontalDivider(
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
-                                modifier = Modifier.padding(horizontal = 16.dp)
-                            )
-                        }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    SoundQualityPreference.entries.forEach { pref ->
                         val isSelected = soundState.qualityPreference == pref
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { freeBudsManager.setSoundQualityPreference(pref) }
-                                .padding(horizontal = 18.dp, vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                        val tileBg = if (isSelected) {
+                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isDark) 0.35f else 0.45f)
+                        } else {
+                            Color.Transparent
+                        }
+                        val tileBorder = if (isSelected) {
+                            BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
+                        } else {
+                            null
+                        }
+
+                        Surface(
+                            onClick = { freeBudsManager.setSoundQualityPreference(pref) },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(20.dp),
+                            color = tileBg,
+                            border = tileBorder
                         ) {
-                            Icon(
-                                painter = painterResource(
-                                    id = if (pref == SoundQualityPreference.QUALITY) R.drawable.gs_spark_vd_theme_40 else R.drawable.gs_bluetooth_connected_vd_theme_24
-                                ),
-                                contentDescription = null,
-                                tint = if (isSelected) primaryColor else onSurfaceVariantColor,
-                                modifier = Modifier.size(22.dp)
-                            )
-                            Spacer(modifier = Modifier.width(16.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = pref.title,
-                                    style = MaterialTheme.typography.bodyMedium.copy(
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                                        fontSize = 15.sp,
-                                        color = if (isSelected) primaryColor else onSurfaceColor
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(
+                                            if (isSelected) MaterialTheme.colorScheme.primary else surfaceContainerHigh
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        painter = painterResource(
+                                            id = if (pref == SoundQualityPreference.QUALITY) R.drawable.gs_spark_vd_theme_40 else R.drawable.gs_bluetooth_connected_vd_theme_24
+                                        ),
+                                        contentDescription = null,
+                                        tint = if (isSelected) MaterialTheme.colorScheme.onPrimary else onSurfaceVariantColor,
+                                        modifier = Modifier.size(20.dp)
                                     )
-                                )
-                                Text(
-                                    text = pref.subtitle,
-                                    style = MaterialTheme.typography.bodySmall.copy(
-                                        fontSize = 12.sp,
-                                        color = onSurfaceVariantColor
-                                    ),
-                                    modifier = Modifier.padding(top = 2.dp)
-                                )
+                                }
+
+                                Spacer(modifier = Modifier.width(14.dp))
+
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = pref.title,
+                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                                            fontSize = 15.sp,
+                                            color = if (isSelected) primaryColor else onSurfaceColor
+                                        )
+                                    )
+                                    Text(
+                                        text = pref.subtitle,
+                                        style = MaterialTheme.typography.bodySmall.copy(
+                                            fontSize = 12.sp,
+                                            color = onSurfaceVariantColor
+                                        ),
+                                        modifier = Modifier.padding(top = 2.dp)
+                                    )
+                                }
+
+                                if (isSelected) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.CheckCircle,
+                                        contentDescription = "Selected",
+                                        tint = primaryColor,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                } else {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(20.dp)
+                                            .clip(CircleShape)
+                                            .border(1.5.dp, onSurfaceVariantColor.copy(alpha = 0.4f), CircleShape)
+                                    )
+                                }
                             }
-                            RadioButton(
-                                selected = isSelected,
-                                onClick = { freeBudsManager.setSoundQualityPreference(pref) }
-                            )
                         }
                     }
                 }
@@ -2728,7 +2813,7 @@ fun StockCompactPillAction(
 }
 
 /**
- * Row inside "More controls" card (Dark/Light theme aware)
+ * Row inside "More controls" card (Material 3 Expressive squircle icon badge)
  */
 @Composable
 fun StockMoreControlRow(
@@ -2738,19 +2823,34 @@ fun StockMoreControlRow(
     onClick: (() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null
 ) {
+    val isDark = isSystemInDarkTheme()
+    val badgeBg = if (isDark) {
+        MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.65f)
+    } else {
+        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+    }
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
-            .padding(horizontal = 18.dp, vertical = 16.dp),
+            .padding(horizontal = 18.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
-            painter = painterResource(id = drawableRes),
-            contentDescription = title,
-            tint = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.size(24.dp)
-        )
+        Box(
+            modifier = Modifier
+                .size(42.dp)
+                .clip(RoundedCornerShape(13.dp))
+                .background(badgeBg),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                painter = painterResource(id = drawableRes),
+                contentDescription = title,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(22.dp)
+            )
+        }
 
         Spacer(modifier = Modifier.width(16.dp))
 
@@ -2767,6 +2867,7 @@ fun StockMoreControlRow(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall.copy(
                     fontSize = 12.sp,
+                    lineHeight = 16.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 ),
                 modifier = Modifier.padding(top = 2.dp)
@@ -2774,6 +2875,7 @@ fun StockMoreControlRow(
         }
 
         if (trailing != null) {
+            Spacer(modifier = Modifier.width(8.dp))
             trailing()
         }
     }
