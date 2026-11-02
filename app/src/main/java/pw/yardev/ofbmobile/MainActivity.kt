@@ -1783,10 +1783,43 @@ fun GesturesScreen(
         when (dialogActionType) {
             "double" -> {
                 val current = DoubleTapAction.fromCode(if (isLeft) gesturesState.doubleTapLeft else gesturesState.doubleTapRight)
+                val doubleOptions = listOf(
+                    SheetOptionItem(
+                        title = DoubleTapAction.PLAY_PAUSE.title,
+                        subtitle = "Play or pause current audio playback",
+                        iconRes = R.drawable.gs_graphic_eq_vd_theme_24,
+                        value = DoubleTapAction.PLAY_PAUSE
+                    ),
+                    SheetOptionItem(
+                        title = DoubleTapAction.NEXT_TRACK.title,
+                        subtitle = "Skip to the next song or track",
+                        iconRes = R.drawable.gs_chevron_forward_vd_theme_24,
+                        value = DoubleTapAction.NEXT_TRACK
+                    ),
+                    SheetOptionItem(
+                        title = DoubleTapAction.PREV_TRACK.title,
+                        subtitle = "Restart or jump to previous track",
+                        iconRes = R.drawable.gs_rotate_left_vd_theme_24,
+                        value = DoubleTapAction.PREV_TRACK
+                    ),
+                    SheetOptionItem(
+                        title = DoubleTapAction.VOICE_ASSISTANT.title,
+                        subtitle = "Activate phone's default voice assistant",
+                        iconRes = R.drawable.gs_spark_vd_theme_40,
+                        value = DoubleTapAction.VOICE_ASSISTANT
+                    ),
+                    SheetOptionItem(
+                        title = DoubleTapAction.OFF.title,
+                        subtitle = "Disable double-tap gesture entirely",
+                        iconRes = R.drawable.gs_close_vd_theme_24,
+                        value = DoubleTapAction.OFF
+                    )
+                )
                 GestureOptionBottomSheet(
                     title = "Double-tap action",
                     subtitle = "Choose what happens when you double-tap the ${if (isLeft) "left" else "right"} earbud",
-                    options = DoubleTapAction.entries.map { it.title to ("" to it) },
+                    headerIconRes = R.drawable.gs_touch_double_vd_theme_24,
+                    options = doubleOptions,
                     selectedOption = current,
                     onDismiss = { dialogActionType = null },
                     onSelect = { action ->
@@ -1797,10 +1830,31 @@ fun GesturesScreen(
             }
             "triple" -> {
                 val current = TripleTapAction.fromCode(if (isLeft) gesturesState.tripleTapLeft else gesturesState.tripleTapRight)
+                val tripleOptions = listOf(
+                    SheetOptionItem(
+                        title = TripleTapAction.NEXT_TRACK.title,
+                        subtitle = "Skip to the next song or track",
+                        iconRes = R.drawable.gs_chevron_forward_vd_theme_24,
+                        value = TripleTapAction.NEXT_TRACK
+                    ),
+                    SheetOptionItem(
+                        title = TripleTapAction.PREV_TRACK.title,
+                        subtitle = "Restart or jump to previous track",
+                        iconRes = R.drawable.gs_rotate_left_vd_theme_24,
+                        value = TripleTapAction.PREV_TRACK
+                    ),
+                    SheetOptionItem(
+                        title = TripleTapAction.OFF.title,
+                        subtitle = "Disable triple-tap gesture entirely",
+                        iconRes = R.drawable.gs_close_vd_theme_24,
+                        value = TripleTapAction.OFF
+                    )
+                )
                 GestureOptionBottomSheet(
                     title = "Triple-tap action",
                     subtitle = "Choose what happens when you triple-tap the ${if (isLeft) "left" else "right"} earbud",
-                    options = TripleTapAction.entries.map { it.title to ("" to it) },
+                    headerIconRes = R.drawable.gs_touch_triple_vd_theme_24,
+                    options = tripleOptions,
                     selectedOption = current,
                     onDismiss = { dialogActionType = null },
                     onSelect = { action ->
@@ -1811,10 +1865,31 @@ fun GesturesScreen(
             }
             "long" -> {
                 val current = LongTapAction.fromCode(if (isLeft) gesturesState.longTapLeft else gesturesState.longTapRight)
+                val longOptions = listOf(
+                    SheetOptionItem(
+                        title = LongTapAction.SWITCH_ANC.title,
+                        subtitle = "Cycle through selected noise control modes",
+                        iconRes = R.drawable.gs_noise_control_on_vd_theme_24,
+                        value = LongTapAction.SWITCH_ANC
+                    ),
+                    SheetOptionItem(
+                        title = LongTapAction.VOICE_ASSISTANT.title,
+                        subtitle = "Activate phone's default voice assistant",
+                        iconRes = R.drawable.gs_spark_vd_theme_40,
+                        value = LongTapAction.VOICE_ASSISTANT
+                    ),
+                    SheetOptionItem(
+                        title = LongTapAction.OFF.title,
+                        subtitle = "Disable press and hold gesture entirely",
+                        iconRes = R.drawable.gs_close_vd_theme_24,
+                        value = LongTapAction.OFF
+                    )
+                )
                 GestureOptionBottomSheet(
                     title = "Touch & hold action",
                     subtitle = "Choose what happens when you press and hold the ${if (isLeft) "left" else "right"} earbud",
-                    options = LongTapAction.entries.map { it.title to ("" to it) },
+                    headerIconRes = R.drawable.gs_touch_long_vd_theme_24,
+                    options = longOptions,
                     selectedOption = current,
                     onDismiss = { dialogActionType = null },
                     onSelect = { action ->
@@ -1825,10 +1900,37 @@ fun GesturesScreen(
             }
             "anc_cycle" -> {
                 val current = AncCyclePreset.fromCode(gesturesState.ancCycleCode)
+                val cycleOptions = listOf(
+                    SheetOptionItem(
+                        title = AncCyclePreset.ALL.title,
+                        subtitle = AncCyclePreset.ALL.subtitle,
+                        iconRes = R.drawable.gs_noise_aware_vd_theme_24,
+                        value = AncCyclePreset.ALL
+                    ),
+                    SheetOptionItem(
+                        title = AncCyclePreset.OFF_AND_ANC.title,
+                        subtitle = AncCyclePreset.OFF_AND_ANC.subtitle,
+                        iconRes = R.drawable.gs_noise_control_on_vd_theme_24,
+                        value = AncCyclePreset.OFF_AND_ANC
+                    ),
+                    SheetOptionItem(
+                        title = AncCyclePreset.AWARENESS_AND_ANC.title,
+                        subtitle = AncCyclePreset.AWARENESS_AND_ANC.subtitle,
+                        iconRes = R.drawable.gs_noise_aware_vd_theme_40,
+                        value = AncCyclePreset.AWARENESS_AND_ANC
+                    ),
+                    SheetOptionItem(
+                        title = AncCyclePreset.OFF_AND_AWARENESS.title,
+                        subtitle = AncCyclePreset.OFF_AND_AWARENESS.subtitle,
+                        iconRes = R.drawable.gs_noise_control_off_vd_theme_24,
+                        value = AncCyclePreset.OFF_AND_AWARENESS
+                    )
+                )
                 GestureOptionBottomSheet(
                     title = "ANC cycle modes",
                     subtitle = "Select which modes to cycle through when pressing and holding",
-                    options = AncCyclePreset.entries.map { it.title to (it.subtitle to it) },
+                    headerIconRes = R.drawable.gs_noise_control_on_vd_theme_24,
+                    options = cycleOptions,
                     selectedOption = current,
                     onDismiss = { dialogActionType = null },
                     onSelect = { preset ->
@@ -1894,21 +1996,41 @@ fun EarbudSelectorCard(
     }
 }
 
+data class SheetOptionItem<T>(
+    val title: String,
+    val subtitle: String = "",
+    val iconRes: Int,
+    val value: T
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun <T> GestureOptionBottomSheet(
     title: String,
     subtitle: String? = null,
-    options: List<Pair<String, Pair<String, T>>>,
+    headerIconRes: Int,
+    options: List<SheetOptionItem<T>>,
     selectedOption: T,
     onDismiss: () -> Unit,
     onSelect: (T) -> Unit
 ) {
+    val isDark = isSystemInDarkTheme()
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val surfaceContainer = MaterialTheme.colorScheme.surfaceContainer
+    val surfaceContainerHigh = MaterialTheme.colorScheme.surfaceContainerHigh
+    val onSurfaceColor = MaterialTheme.colorScheme.onSurface
+    val onSurfaceVariantColor = MaterialTheme.colorScheme.onSurfaceVariant
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+        dragHandle = {
+            BottomSheetDefaults.DragHandle(
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+            )
+        }
     ) {
         Column(
             modifier = Modifier
@@ -1916,62 +2038,135 @@ fun <T> GestureOptionBottomSheet(
                 .padding(horizontal = 24.dp)
                 .padding(bottom = 36.dp)
         ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleLarge.copy(
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 20.sp,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 18.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isDark) 0.5f else 0.7f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = painterResource(id = headerIconRes),
+                        contentDescription = null,
+                        tint = primaryColor,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
 
-            if (!subtitle.isNullOrBlank()) {
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    ),
-                    modifier = Modifier.padding(top = 4.dp, bottom = 12.dp)
-                )
-            } else {
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.width(16.dp))
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 20.sp,
+                            color = onSurfaceColor
+                        )
+                    )
+                    if (!subtitle.isNullOrBlank()) {
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontSize = 12.sp,
+                                lineHeight = 16.sp,
+                                color = onSurfaceVariantColor
+                            ),
+                            modifier = Modifier.padding(top = 2.dp)
+                        )
+                    }
+                }
             }
 
-            Column(modifier = Modifier.fillMaxWidth()) {
-                options.forEach { (label, subAndOption) ->
-                    val (sub, option) = subAndOption
-                    val isSelected = option == selectedOption
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .clickable { onSelect(option) }
-                            .padding(vertical = 12.dp, horizontal = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                options.forEach { item ->
+                    val isSelected = item.value == selectedOption
+                    val tileBg = if (isSelected) {
+                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isDark) 0.35f else 0.45f)
+                    } else {
+                        surfaceContainer.copy(alpha = if (isDark) 0.6f else 0.7f)
+                    }
+                    val tileBorder = if (isSelected) {
+                        BorderStroke(1.5.dp, primaryColor.copy(alpha = 0.5f))
+                    } else {
+                        BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f))
+                    }
+
+                    Surface(
+                        onClick = { onSelect(item.value) },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(20.dp),
+                        color = tileBg,
+                        border = tileBorder
                     ) {
-                        RadioButton(
-                            selected = isSelected,
-                            onClick = { onSelect(option) }
-                        )
-                        Spacer(modifier = Modifier.width(14.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.bodyLarge.copy(
-                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                    fontSize = 15.sp,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                            )
-                            if (sub.isNotBlank()) {
-                                Text(
-                                    text = sub,
-                                    style = MaterialTheme.typography.bodySmall.copy(
-                                        fontSize = 12.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(
+                                        if (isSelected) primaryColor else surfaceContainerHigh
                                     ),
-                                    modifier = Modifier.padding(top = 2.dp)
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    painter = painterResource(id = item.iconRes),
+                                    contentDescription = null,
+                                    tint = if (isSelected) MaterialTheme.colorScheme.onPrimary else onSurfaceVariantColor,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.width(14.dp))
+
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = item.title,
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                                        fontSize = 15.sp,
+                                        color = if (isSelected) primaryColor else onSurfaceColor
+                                    )
+                                )
+                                if (item.subtitle.isNotBlank()) {
+                                    Text(
+                                        text = item.subtitle,
+                                        style = MaterialTheme.typography.bodySmall.copy(
+                                            fontSize = 12.sp,
+                                            color = onSurfaceVariantColor
+                                        ),
+                                        modifier = Modifier.padding(top = 2.dp)
+                                    )
+                                }
+                            }
+
+                            if (isSelected) {
+                                Icon(
+                                    imageVector = Icons.Rounded.CheckCircle,
+                                    contentDescription = "Selected",
+                                    tint = primaryColor,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .size(20.dp)
+                                        .clip(CircleShape)
+                                        .border(1.5.dp, onSurfaceVariantColor.copy(alpha = 0.35f), CircleShape)
                                 )
                             }
                         }
