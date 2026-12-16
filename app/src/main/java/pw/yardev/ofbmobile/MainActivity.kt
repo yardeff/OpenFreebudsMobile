@@ -593,13 +593,13 @@ fun AppSettingsBottomSheet(
 
                     HorizontalDivider(
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
-                        modifier = Modifier.padding(horizontal = 16.dp)
+                        modifier = Modifier.padding(horizontal = 18.dp)
                     )
 
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp)
+                            .padding(horizontal = 18.dp, vertical = 16.dp)
                     ) {
                         Text(
                             text = "Popup style",
@@ -611,7 +611,9 @@ fun AppSettingsBottomSheet(
                         Spacer(modifier = Modifier.height(10.dp))
 
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(IntrinsicSize.Max),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             PopupStyle.entries.forEach { style ->
@@ -620,6 +622,7 @@ fun AppSettingsBottomSheet(
                                 Surface(
                                     modifier = Modifier
                                         .weight(1f)
+                                        .fillMaxHeight()
                                         .clip(RoundedCornerShape(18.dp))
                                         .clickable(enabled = isInteractive) {
                                             freeBudsManager.setPopupStyle(style)
@@ -639,7 +642,8 @@ fun AppSettingsBottomSheet(
                                     } else null
                                 ) {
                                     Column(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp)
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                        verticalArrangement = Arrangement.Center
                                     ) {
                                         Text(
                                             text = style.label,
@@ -668,9 +672,9 @@ fun AppSettingsBottomSheet(
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(12.dp))
+                        Spacer(modifier = Modifier.height(14.dp))
 
-                        OutlinedButton(
+                        FilledTonalButton(
                             onClick = {
                                 if (!Settings.canDrawOverlays(context)) {
                                     openOverlaySettings()

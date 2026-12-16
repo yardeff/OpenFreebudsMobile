@@ -24,8 +24,8 @@ import java.io.OutputStream
 import java.util.UUID
 
 enum class PopupStyle(val key: String, val label: String, val description: String) {
-    BOTTOM_CARD("bottom_card", "Bottom card", "Fast Pair sheet (4s)"),
-    TOP_PILL("top_pill", "Top pill", "Compact banner at top (2s)")
+    BOTTOM_CARD("bottom_card", "Bottom card", "Fast Pair sheet • 4s"),
+    TOP_PILL("top_pill", "Top pill", "Top banner • 2s")
 }
 
 class FreeBudsManager(private val context: Context) {
