@@ -31,6 +31,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -63,6 +64,9 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -336,6 +340,7 @@ fun HomeScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
     var showSupportedSheet by remember { mutableStateOf(false) }
+    var showAppSettingsSheet by remember { mutableStateOf(false) }
 
     val backgroundColor = MaterialTheme.colorScheme.background
     val onSurfaceColor = MaterialTheme.colorScheme.onSurface
@@ -356,6 +361,21 @@ fun HomeScreen(
                     )
                 },
                 actions = {
+                    IconButton(
+                        onClick = { showAppSettingsSheet = true },
+                        modifier = Modifier
+                            .padding(end = 6.dp)
+                            .size(42.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Settings,
+                            contentDescription = "App settings",
+                            tint = onSurfaceColor,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                     IconButton(
                         onClick = { showSupportedSheet = true },
                         modifier = Modifier
@@ -465,6 +485,208 @@ fun HomeScreen(
         AboutAppBottomSheet(
             onDismiss = { showSupportedSheet = false }
         )
+    }
+
+    if (showAppSettingsSheet) {
+        AppSettingsBottomSheet(
+            freeBudsManager = freeBudsManager,
+            onDismiss = { showAppSettingsSheet = false }
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AppSettingsBottomSheet(
+    freeBudsManager: FreeBudsManager,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val fastPairPopupEnabled by freeBudsManager.fastPairPopupEnabled.collectAsState()
+    val popupStyle by freeBudsManager.popupStyle.collectAsState()
+    var canOverlay by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                canOverlay = Settings.canDrawOverlays(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val openOverlaySettings: () -> Unit = {
+        val permIntent = Intent(
+            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+            Uri.parse("package:${context.packageName}")
+        )
+        context.startActivity(permIntent)
+    }
+
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp)
+        ) {
+            Text(
+                text = "App settings",
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "Global preferences for OpenFreebuds",
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    StockMoreControlRow(
+                        drawableRes = R.drawable.gs_notifications_vd_theme_24,
+                        title = "Connection popup",
+                        subtitle = if (canOverlay) {
+                            "Show battery popup when earbuds connect"
+                        } else {
+                            "Tap to grant \"Display over other apps\""
+                        },
+                        onClick = if (!canOverlay) openOverlaySettings else null,
+                        trailing = {
+                            Switch(
+                                checked = fastPairPopupEnabled && canOverlay,
+                                onCheckedChange = { enabled ->
+                                    if (enabled && !Settings.canDrawOverlays(context)) {
+                                        freeBudsManager.setFastPairPopupEnabled(true)
+                                        openOverlaySettings()
+                                    } else {
+                                        freeBudsManager.setFastPairPopupEnabled(enabled)
+                                    }
+                                }
+                            )
+                        }
+                    )
+
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    )
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp)
+                    ) {
+                        Text(
+                            text = "Popup style",
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            PopupStyle.entries.forEach { style ->
+                                val selected = popupStyle == style
+                                val isInteractive = fastPairPopupEnabled && canOverlay
+                                Surface(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(18.dp))
+                                        .clickable(enabled = isInteractive) {
+                                            freeBudsManager.setPopupStyle(style)
+                                        },
+                                    shape = RoundedCornerShape(18.dp),
+                                    color = if (selected) {
+                                        MaterialTheme.colorScheme.primaryContainer.copy(
+                                            alpha = if (isInteractive) 1f else 0.45f
+                                        )
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceContainerHigh.copy(
+                                            alpha = if (isInteractive) 1f else 0.45f
+                                        )
+                                    },
+                                    border = if (selected) {
+                                        BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                                    } else null
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp)
+                                    ) {
+                                        Text(
+                                            text = style.label,
+                                            style = MaterialTheme.typography.titleSmall.copy(
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = if (selected) {
+                                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurface
+                                                }
+                                            )
+                                        )
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Text(
+                                            text = style.description,
+                                            style = MaterialTheme.typography.bodySmall.copy(
+                                                color = if (selected) {
+                                                    MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                                }
+                                            )
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        OutlinedButton(
+                            onClick = {
+                                if (!Settings.canDrawOverlays(context)) {
+                                    openOverlaySettings()
+                                } else {
+                                    val previewIntent = Intent(context, FastPairPopupActivity::class.java).apply {
+                                        flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                                        putExtra(FastPairPopupActivity.EXTRA_IS_PREVIEW, true)
+                                    }
+                                    context.startActivity(previewIntent)
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(16.dp)
+                        ) {
+                            Text(
+                                text = if (canOverlay) "Preview popup" else "Grant overlay permission"
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -729,7 +951,6 @@ fun DeviceDetailsScreen(
     val dualConnectState by freeBudsManager.dualConnectState.collectAsState()
     val autoPauseEnabled by freeBudsManager.autoPauseState.collectAsState()
     val lowLatencyEnabled by freeBudsManager.lowLatencyState.collectAsState()
-    val fastPairPopupEnabled by freeBudsManager.fastPairPopupEnabled.collectAsState()
     val soundState by freeBudsManager.soundState.collectAsState()
     val voiceLanguageOptions by freeBudsManager.voiceLanguageOptions.collectAsState()
     var showVoiceLanguageSheet by remember { mutableStateOf(false) }
@@ -1193,40 +1414,6 @@ fun DeviceDetailsScreen(
                                 contentDescription = null,
                                 tint = onSurfaceVariantColor,
                                 modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    )
-
-                    HorizontalDivider(
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
-                        modifier = Modifier.padding(horizontal = 16.dp)
-                    )
-
-                    val context = LocalContext.current
-                    val canOverlay = Settings.canDrawOverlays(context)
-                    StockMoreControlRow(
-                        drawableRes = R.drawable.gs_notifications_vd_theme_24,
-                        title = "Connection popup",
-                        subtitle = if (canOverlay) {
-                            "Show Fast Pair style sheet on connect"
-                        } else {
-                            "Requires \"Display over other apps\" permission"
-                        },
-                        trailing = {
-                            Switch(
-                                checked = fastPairPopupEnabled && canOverlay,
-                                onCheckedChange = { enabled ->
-                                    if (enabled && !Settings.canDrawOverlays(context)) {
-                                        val permIntent = Intent(
-                                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                            Uri.parse("package:${context.packageName}")
-                                        )
-                                        context.startActivity(permIntent)
-                                        freeBudsManager.setFastPairPopupEnabled(true)
-                                    } else {
-                                        freeBudsManager.setFastPairPopupEnabled(enabled)
-                                    }
-                                }
                             )
                         }
                     )

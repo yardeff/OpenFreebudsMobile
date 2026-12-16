@@ -23,6 +23,11 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.util.UUID
 
+enum class PopupStyle(val key: String, val label: String, val description: String) {
+    BOTTOM_CARD("bottom_card", "Bottom card", "Fast Pair sheet (4s)"),
+    TOP_PILL("top_pill", "Top pill", "Compact banner at top (2s)")
+}
+
 class FreeBudsManager(private val context: Context) {
     companion object {
         private const val TAG = "FreeBudsManager"
@@ -78,12 +83,23 @@ class FreeBudsManager(private val context: Context) {
     private val _fastPairPopupEnabled = MutableStateFlow(prefs.getBoolean("fast_pair_popup", true))
     val fastPairPopupEnabled: StateFlow<Boolean> = _fastPairPopupEnabled.asStateFlow()
 
+    private val _popupStyle = MutableStateFlow(
+        PopupStyle.entries.find { it.key == prefs.getString("popup_style", PopupStyle.BOTTOM_CARD.key) }
+            ?: PopupStyle.BOTTOM_CARD
+    )
+    val popupStyle: StateFlow<PopupStyle> = _popupStyle.asStateFlow()
+
     var isMainAppForeground: Boolean = false
     private var hasShownPopupForSession: Boolean = false
 
     fun setFastPairPopupEnabled(enabled: Boolean) {
         _fastPairPopupEnabled.value = enabled
         prefs.edit().putBoolean("fast_pair_popup", enabled).apply()
+    }
+
+    fun setPopupStyle(style: PopupStyle) {
+        _popupStyle.value = style
+        prefs.edit().putString("popup_style", style.key).apply()
     }
 
     private var activeSocket: BluetoothSocket? = null

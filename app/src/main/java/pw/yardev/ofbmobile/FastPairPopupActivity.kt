@@ -16,12 +16,14 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BatteryChargingFull
@@ -32,23 +34,27 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import pw.yardev.ofbmobile.bluetooth.ConnectionState
+import pw.yardev.ofbmobile.bluetooth.PopupStyle
 import pw.yardev.ofbmobile.ui.theme.OpenFreebudsMobileTheme
 
 class FastPairPopupActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_OPEN_CONNECTED = "extra_open_connected"
+        const val EXTRA_IS_PREVIEW = "extra_is_preview"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -65,6 +71,7 @@ class FastPairPopupActivity : ComponentActivity() {
         }
 
         val manager = (application as OpenFreebudsApp).freeBudsManager
+        val isPreview = intent?.getBooleanExtra(EXTRA_IS_PREVIEW, false) == true
 
         setContent {
             OpenFreebudsMobileTheme {
@@ -72,6 +79,7 @@ class FastPairPopupActivity : ComponentActivity() {
                 val batteryState by manager.batteryState.collectAsState()
                 val deviceColor by manager.deviceColor.collectAsState()
                 val deviceInfo by manager.deviceInfo.collectAsState()
+                val popupStyle by manager.popupStyle.collectAsState()
 
                 var visible by remember { mutableStateOf(false) }
                 val scope = rememberCoroutineScope()
@@ -86,14 +94,14 @@ class FastPairPopupActivity : ComponentActivity() {
                     }
                 }
 
-                LaunchedEffect(Unit) {
+                LaunchedEffect(popupStyle) {
                     visible = true
-                    delay(4000)
+                    delay(if (popupStyle == PopupStyle.TOP_PILL) 2200L else 4000L)
                     dismissPopup()
                 }
 
-                LaunchedEffect(connectionState) {
-                    if (connectionState is ConnectionState.Disconnected) {
+                LaunchedEffect(connectionState, isPreview) {
+                    if (!isPreview && connectionState is ConnectionState.Disconnected) {
                         dismissPopup()
                     }
                 }
@@ -101,96 +109,115 @@ class FastPairPopupActivity : ComponentActivity() {
                 val connectedName = (connectionState as? ConnectionState.Connected)?.deviceName
                 val title = deviceInfo.modelName.ifBlank { connectedName ?: "HUAWEI FreeBuds" }
 
+                val openApp: () -> Unit = {
+                    val launchIntent = Intent(this@FastPairPopupActivity, MainActivity::class.java).apply {
+                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                        putExtra(EXTRA_OPEN_CONNECTED, true)
+                    }
+                    startActivity(launchIntent)
+                    finish()
+                    @Suppress("DEPRECATION")
+                    overridePendingTransition(0, 0)
+                }
+
+                val isTopPill = popupStyle == PopupStyle.TOP_PILL
+
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.32f))
+                        .background(if (isTopPill) Color.Transparent else Color.Black.copy(alpha = 0.32f))
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null
                         ) {
                             dismissPopup()
                         },
-                    contentAlignment = Alignment.BottomCenter
+                    contentAlignment = if (isTopPill) Alignment.TopCenter else Alignment.BottomCenter
                 ) {
                     AnimatedVisibility(
                         visible = visible,
                         enter = slideInVertically(
-                            initialOffsetY = { it },
+                            initialOffsetY = { if (isTopPill) -it else it },
                             animationSpec = spring(
                                 dampingRatio = Spring.DampingRatioLowBouncy,
                                 stiffness = Spring.StiffnessMediumLow
                             )
                         ) + fadeIn(animationSpec = tween(200)),
                         exit = slideOutVertically(
-                            targetOffsetY = { it },
+                            targetOffsetY = { if (isTopPill) -it else it },
                             animationSpec = tween(220, easing = FastOutSlowInEasing)
                         ) + fadeOut(animationSpec = tween(180))
                     ) {
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .navigationBarsPadding()
-                                .padding(horizontal = 14.dp, vertical = 14.dp)
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null
-                                ) {
-                                    val launchIntent = Intent(this@FastPairPopupActivity, MainActivity::class.java).apply {
-                                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                                        putExtra(EXTRA_OPEN_CONNECTED, true)
-                                    }
-                                    startActivity(launchIntent)
-                                    finish()
-                                    @Suppress("DEPRECATION")
-                                    overridePendingTransition(0, 0)
-                                },
-                            shape = RoundedCornerShape(32.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            shadowElevation = 12.dp
-                        ) {
-                            Column(
+                        if (isTopPill) {
+                            TopPillPopup(
+                                title = title,
+                                leftLevel = batteryState.leftLevel ?: if (isPreview) 100 else null,
+                                rightLevel = batteryState.rightLevel ?: if (isPreview) 100 else null,
+                                caseLevel = batteryState.caseLevel ?: if (isPreview) 40 else null,
+                                leftCharging = batteryState.leftCharging,
+                                rightCharging = batteryState.rightCharging,
+                                caseCharging = batteryState.caseCharging,
+                                onClick = openApp
+                            )
+                        } else {
+                            Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 20.dp, vertical = 22.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
+                                    .navigationBarsPadding()
+                                    .padding(horizontal = 14.dp, vertical = 14.dp)
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null
+                                    ) {
+                                        openApp()
+                                    },
+                                shape = RoundedCornerShape(32.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                shadowElevation = 12.dp
                             ) {
-                                Text(
-                                    text = title,
-                                    style = MaterialTheme.typography.titleMedium.copy(
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontSize = 18.sp,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                )
-
-                                Spacer(modifier = Modifier.height(18.dp))
-
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.Bottom
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 20.dp, vertical = 22.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
-                                    FastPairBudColumn(
-                                        modifier = Modifier.weight(1f),
-                                        imageRes = deviceColor.leftRes,
-                                        imageHeight = 82.dp,
-                                        percentage = batteryState.leftLevel,
-                                        isCharging = batteryState.leftCharging
+                                    Text(
+                                        text = title,
+                                        style = MaterialTheme.typography.titleMedium.copy(
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 18.sp,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
                                     )
-                                    FastPairBudColumn(
-                                        modifier = Modifier.weight(1.35f),
-                                        imageRes = deviceColor.caseRes,
-                                        imageHeight = 104.dp,
-                                        percentage = batteryState.caseLevel,
-                                        isCharging = batteryState.caseCharging
-                                    )
-                                    FastPairBudColumn(
-                                        modifier = Modifier.weight(1f),
-                                        imageRes = deviceColor.rightRes,
-                                        imageHeight = 82.dp,
-                                        percentage = batteryState.rightLevel,
-                                        isCharging = batteryState.rightCharging
-                                    )
+
+                                    Spacer(modifier = Modifier.height(18.dp))
+
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.Bottom
+                                    ) {
+                                        FastPairBudColumn(
+                                            modifier = Modifier.weight(1f),
+                                            imageRes = deviceColor.leftRes,
+                                            imageHeight = 82.dp,
+                                            percentage = batteryState.leftLevel ?: if (isPreview) 100 else null,
+                                            isCharging = batteryState.leftCharging
+                                        )
+                                        FastPairBudColumn(
+                                            modifier = Modifier.weight(1.35f),
+                                            imageRes = deviceColor.caseRes,
+                                            imageHeight = 104.dp,
+                                            percentage = batteryState.caseLevel ?: if (isPreview) 40 else null,
+                                            isCharging = batteryState.caseCharging
+                                        )
+                                        FastPairBudColumn(
+                                            modifier = Modifier.weight(1f),
+                                            imageRes = deviceColor.rightRes,
+                                            imageHeight = 82.dp,
+                                            percentage = batteryState.rightLevel ?: if (isPreview) 100 else null,
+                                            isCharging = batteryState.rightCharging
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -198,6 +225,160 @@ class FastPairPopupActivity : ComponentActivity() {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun TopPillPopup(
+    title: String,
+    leftLevel: Int?,
+    rightLevel: Int?,
+    caseLevel: Int?,
+    leftCharging: Boolean,
+    rightCharging: Boolean,
+    caseCharging: Boolean,
+    onClick: () -> Unit
+) {
+    val pillBg = MaterialTheme.colorScheme.surfaceContainerHigh
+    val pillContent = MaterialTheme.colorScheme.onSurface
+    val badgeBg = pillContent
+    val badgeText = pillBg
+
+    Surface(
+        modifier = Modifier
+            .statusBarsPadding()
+            .padding(top = 10.dp, start = 24.dp, end = 24.dp)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick
+            ),
+        shape = RoundedCornerShape(24.dp),
+        color = pillBg,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)),
+        shadowElevation = 10.dp
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = title,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.titleSmall.copy(
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 14.sp,
+                    color = pillContent
+                )
+            )
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                if (leftLevel != null) {
+                    TopPillBudItem(
+                        label = "L",
+                        percentage = leftLevel,
+                        isCharging = leftCharging,
+                        badgeBg = badgeBg,
+                        badgeText = badgeText,
+                        contentColor = pillContent
+                    )
+                }
+                if (rightLevel != null) {
+                    TopPillBudItem(
+                        label = "R",
+                        percentage = rightLevel,
+                        isCharging = rightCharging,
+                        badgeBg = badgeBg,
+                        badgeText = badgeText,
+                        contentColor = pillContent
+                    )
+                }
+                if (caseLevel != null) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.gs_tws_case_vd_theme_24),
+                            contentDescription = null,
+                            tint = pillContent.copy(alpha = 0.9f),
+                            modifier = Modifier.size(16.dp)
+                        )
+                        if (caseCharging) {
+                            Icon(
+                                imageVector = Icons.Rounded.BatteryChargingFull,
+                                contentDescription = null,
+                                tint = Color(0xFF34A853),
+                                modifier = Modifier.size(13.dp)
+                            )
+                        }
+                        Text(
+                            text = "$caseLevel%",
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 13.sp,
+                                color = pillContent
+                            )
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TopPillBudItem(
+    label: String,
+    percentage: Int,
+    isCharging: Boolean,
+    badgeBg: Color,
+    badgeText: Color,
+    contentColor: Color
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(17.dp)
+                .clip(CircleShape)
+                .background(badgeBg),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 10.sp,
+                    color = badgeText,
+                    lineHeight = 10.sp
+                )
+            )
+        }
+        if (isCharging) {
+            Icon(
+                imageVector = Icons.Rounded.BatteryChargingFull,
+                contentDescription = null,
+                tint = Color(0xFF34A853),
+                modifier = Modifier.size(13.dp)
+            )
+        }
+        Text(
+            text = "$percentage%",
+            style = MaterialTheme.typography.bodyMedium.copy(
+                fontWeight = FontWeight.Medium,
+                fontSize = 13.sp,
+                color = contentColor
+            )
+        )
     }
 }
 
