@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
@@ -771,38 +772,20 @@ fun DeviceDetailsScreen(
                 .padding(horizontal = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
-            // 1. Battery Cards Row (Large render + bottom horizontal progress bar)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                StockPhotorealisticBatteryGauge(
-                    modifier = Modifier.weight(1f),
-                    imageRes = deviceColor.leftRes,
-                    percentage = if (isConnected) batteryState.leftLevel else null,
-                    label = if (isConnected && batteryState.leftLevel != null) "Left • ${batteryState.leftLevel}%" else "Left • --%",
-                    isCharging = isConnected && batteryState.leftCharging,
-                    isCase = false
-                )
-                StockPhotorealisticBatteryGauge(
-                    modifier = Modifier.weight(1f),
-                    imageRes = deviceColor.caseRes,
-                    percentage = if (isConnected) batteryState.caseLevel else null,
-                    label = if (isConnected && batteryState.caseLevel != null) "Case • ${batteryState.caseLevel}%" else "Case • --%",
-                    isCharging = isConnected && batteryState.caseCharging,
-                    isCase = true
-                )
-                StockPhotorealisticBatteryGauge(
-                    modifier = Modifier.weight(1f),
-                    imageRes = deviceColor.rightRes,
-                    percentage = if (isConnected) batteryState.rightLevel else null,
-                    label = if (isConnected && batteryState.rightLevel != null) "Right • ${batteryState.rightLevel}%" else "Right • --%",
-                    isCharging = isConnected && batteryState.rightCharging,
-                    isCase = false
-                )
-            }
+            // 1. Hero Battery Showcase (Huge Case + Floating Earbuds + Bottom Progress Strips)
+            BatteryHeroShowcase(
+                leftRes = deviceColor.leftRes,
+                caseRes = deviceColor.caseRes,
+                rightRes = deviceColor.rightRes,
+                leftLevel = if (isConnected) batteryState.leftLevel else null,
+                caseLevel = if (isConnected) batteryState.caseLevel else null,
+                rightLevel = if (isConnected) batteryState.rightLevel else null,
+                leftCharging = isConnected && batteryState.leftCharging,
+                caseCharging = isConnected && batteryState.caseCharging,
+                rightCharging = isConnected && batteryState.rightCharging
+            )
 
             Spacer(modifier = Modifier.height(16.dp))
 
@@ -3089,6 +3072,279 @@ data class AncModeItem(
 )
 
 /**
+ * Hero Battery Showcase: Huge Centered Case + Gently Floating Left/Right Earbuds
+ * with 3 Clean Bottom Progress Strips (Expressive wavy bar on charging)
+ */
+@Composable
+fun BatteryHeroShowcase(
+    leftRes: Int,
+    caseRes: Int,
+    rightRes: Int,
+    leftLevel: Int?,
+    caseLevel: Int?,
+    rightLevel: Int?,
+    leftCharging: Boolean,
+    caseCharging: Boolean,
+    rightCharging: Boolean
+) {
+    val infiniteTransition = rememberInfiniteTransition(label = "FloatingBudsTransition")
+    val leftFloatY by infiniteTransition.animateFloat(
+        initialValue = -5f,
+        targetValue = 5f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2400, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "LeftFloatY"
+    )
+    val rightFloatY by infiniteTransition.animateFloat(
+        initialValue = 5f,
+        targetValue = -5f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2600, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "RightFloatY"
+    )
+    val wavePhase by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2 * PI).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1600, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "WavePhase"
+    )
+
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val surfaceContainer = MaterialTheme.colorScheme.surfaceContainer
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(32.dp),
+        colors = CardDefaults.cardColors(containerColor = surfaceContainer),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .drawBehind {
+                    val center = Offset(size.width / 2f, size.height * 0.40f)
+                    val radius = size.width * 0.55f
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            0.0f to primaryColor.copy(alpha = 0.14f),
+                            0.6f to primaryColor.copy(alpha = 0.05f),
+                            1.0f to Color.Transparent,
+                            center = center,
+                            radius = radius
+                        ),
+                        radius = radius,
+                        center = center
+                    )
+                }
+                .padding(horizontal = 16.dp, vertical = 18.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            // Visual Stage: Huge Case in center + Floating Earbuds on sides
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(172.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                // Huge Case
+                Image(
+                    painter = painterResource(id = caseRes),
+                    contentDescription = "Charging Case",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.size(144.dp)
+                )
+
+                // Left floating earbud
+                Image(
+                    painter = painterResource(id = leftRes),
+                    contentDescription = "Left Earbud",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .padding(start = 12.dp)
+                        .size(82.dp)
+                        .graphicsLayer {
+                            translationY = leftFloatY.dp.toPx()
+                            rotationZ = -8f
+                        }
+                )
+
+                // Right floating earbud
+                Image(
+                    painter = painterResource(id = rightRes),
+                    contentDescription = "Right Earbud",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .padding(end = 12.dp)
+                        .size(82.dp)
+                        .graphicsLayer {
+                            translationY = rightFloatY.dp.toPx()
+                            rotationZ = 8f
+                        }
+                )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // 3 Neat Battery Progress Strips
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                BatteryStripItem(
+                    modifier = Modifier.weight(1f),
+                    title = "Left",
+                    percentage = leftLevel,
+                    isCharging = leftCharging,
+                    wavePhase = wavePhase
+                )
+                BatteryStripItem(
+                    modifier = Modifier.weight(1f),
+                    title = "Case",
+                    percentage = caseLevel,
+                    isCharging = caseCharging,
+                    wavePhase = wavePhase
+                )
+                BatteryStripItem(
+                    modifier = Modifier.weight(1f),
+                    title = "Right",
+                    percentage = rightLevel,
+                    isCharging = rightCharging,
+                    wavePhase = wavePhase
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BatteryStripItem(
+    modifier: Modifier = Modifier,
+    title: String,
+    percentage: Int?,
+    isCharging: Boolean,
+    wavePhase: Float
+) {
+    val displayPercentage = percentage ?: 0
+    val batteryColor = when {
+        percentage == null -> MaterialTheme.colorScheme.outlineVariant
+        percentage > 40 -> Color(0xFF34A853)
+        percentage > 15 -> Color(0xFFFBBC04)
+        else -> Color(0xFFEA4335)
+    }
+    val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.75f)
+
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.65f))
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                if (isCharging) {
+                    Icon(
+                        imageVector = Icons.Rounded.BatteryChargingFull,
+                        contentDescription = "Charging",
+                        tint = batteryColor,
+                        modifier = Modifier.size(12.dp)
+                    )
+                }
+                Text(
+                    text = if (percentage != null) "$percentage%" else "--%",
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(8.dp)
+        ) {
+            val strokeWidth = 4.dp.toPx()
+            val cy = size.height / 2f
+            val startX = strokeWidth / 2f
+            val endX = size.width - strokeWidth / 2f
+            val usableWidth = (endX - startX).coerceAtLeast(1f)
+
+            drawLine(
+                color = trackColor,
+                start = Offset(startX, cy),
+                end = Offset(endX, cy),
+                strokeWidth = strokeWidth,
+                cap = StrokeCap.Round
+            )
+
+            if (displayPercentage > 0) {
+                val fillFraction = (displayPercentage / 100f).coerceIn(0f, 1f)
+                val fillEndX = startX + usableWidth * fillFraction
+
+                if (isCharging) {
+                    val waveAmp = 1.6.dp.toPx()
+                    val waveLen = 14.dp.toPx()
+                    val steps = ((fillEndX - startX) / 2f).toInt().coerceAtLeast(12)
+                    val path = Path()
+
+                    for (i in 0..steps) {
+                        val x = startX + (fillEndX - startX) * (i.toFloat() / steps)
+                        val y = cy + sin((x / waveLen) * 2 * PI - wavePhase).toFloat() * waveAmp
+                        if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                    }
+
+                    drawPath(
+                        path = path,
+                        color = batteryColor,
+                        style = Stroke(
+                            width = strokeWidth,
+                            cap = StrokeCap.Round,
+                            join = StrokeJoin.Round
+                        )
+                    )
+                } else {
+                    drawLine(
+                        color = batteryColor,
+                        start = Offset(startX, cy),
+                        end = Offset(fillEndX, cy),
+                        strokeWidth = strokeWidth,
+                        cap = StrokeCap.Round
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
  * Battery Tile with Large Photorealistic Earbud/Case Image, Percentage,
  * and Bottom Horizontal Progress Bar (Expressive wavy bar on charging)
  */
@@ -3472,33 +3728,17 @@ fun PreviewLightComponents() {
                 modifier = Modifier.padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    StockPhotorealisticBatteryGauge(
-                        modifier = Modifier.weight(1f),
-                        imageRes = R.drawable.freebuds_5i_blue_left,
-                        percentage = 100,
-                        label = "Left • 100%",
-                        isCharging = false
-                    )
-                    StockPhotorealisticBatteryGauge(
-                        modifier = Modifier.weight(1f),
-                        imageRes = R.drawable.freebuds_5i_blue_case,
-                        percentage = 45,
-                        label = "Case • 45%",
-                        isCharging = true,
-                        isCase = true
-                    )
-                    StockPhotorealisticBatteryGauge(
-                        modifier = Modifier.weight(1f),
-                        imageRes = R.drawable.freebuds_5i_blue_right,
-                        percentage = 95,
-                        label = "Right • 95%",
-                        isCharging = false
-                    )
-                }
+                BatteryHeroShowcase(
+                    leftRes = R.drawable.freebuds_5i_blue_left,
+                    caseRes = R.drawable.freebuds_5i_blue_case,
+                    rightRes = R.drawable.freebuds_5i_blue_right,
+                    leftLevel = 100,
+                    caseLevel = 45,
+                    rightLevel = 95,
+                    leftCharging = false,
+                    caseCharging = true,
+                    rightCharging = false
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     QuickToggleTile(
                         modifier = Modifier.weight(1f),
