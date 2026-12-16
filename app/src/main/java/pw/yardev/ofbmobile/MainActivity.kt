@@ -457,19 +457,19 @@ fun SupportedDevicesBottomSheet(
             SupportedBudModel(
                 name = "HUAWEI FreeBuds 5i",
                 details = "Full support • ANC depth, Multipoint, Gestures, EQ, LDAC, Low-latency",
-                imageRes = R.drawable.freebuds_5i_case_open_blue,
+                imageRes = R.drawable.freebuds_5i_blue_case,
                 status = "Verified"
             ),
             SupportedBudModel(
                 name = "HUAWEI FreeBuds 4i",
                 details = "ANC, In-ear detection, Double-tap & Touch-and-hold",
-                imageRes = R.drawable.freebuds_4i_case_open,
+                imageRes = R.drawable.gs_tws_buds_vd_theme_48,
                 status = "Supported"
             ),
             SupportedBudModel(
                 name = "HUAWEI FreeBuds 6i",
                 details = "ANC depth, Multipoint, Gestures, EQ presets, Low-latency",
-                imageRes = R.drawable.freebuds_6i_case_open,
+                imageRes = R.drawable.gs_tws_buds_vd_theme_48,
                 status = "Supported"
             )
         )
@@ -612,7 +612,7 @@ fun SupportedDevicesBottomSheet(
 }
 
 /**
- * Pixel Buds style large device card with realistic bottom-up glow & half-cropped open case
+ * Clean Material 3 compact device card (no giant open-case illustration)
  */
 @Composable
 fun DeviceHomeCard(
@@ -620,108 +620,94 @@ fun DeviceHomeCard(
     isConnected: Boolean,
     onClick: () -> Unit
 ) {
-    val isDark = isSystemInDarkTheme()
     val onSurfaceColor = MaterialTheme.colorScheme.onSurface
     val onSurfaceVariantColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val containerColor = MaterialTheme.colorScheme.surfaceContainer
 
-    // Base background color
-    val baseBgColor = if (isDark) Color(0xFF181E28) else Color(0xFFE7EFFA)
-
-    // Realistic upward luminous glow colors (OpenFreeBuds azure)
-    val glowColor = if (isDark) {
-        if (isConnected) Color(0xFF0077FF) else Color(0xFF1D4E89)
-    } else {
-        if (isConnected) Color(0xFF4BA3FF) else Color(0xFF6AAFF8)
-    }
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(240.dp)
-            .clip(RoundedCornerShape(28.dp))
-            .drawBehind {
-                // 1. Draw solid base card background
-                drawRect(baseBgColor)
-
-                // 2. Realistic upward radiant glow centered at bottom
-                val center = Offset(size.width / 2f, size.height * 1.05f)
-                val radius = size.height * 0.95f
-                val glowBrush = Brush.radialGradient(
-                    0.0f to glowColor,
-                    0.35f to glowColor.copy(alpha = if (isConnected) 0.95f else 0.88f),
-                    0.65f to glowColor.copy(alpha = if (isConnected) 0.50f else 0.42f),
-                    0.88f to glowColor.copy(alpha = 0.12f),
-                    1.0f to Color.Transparent,
-                    center = center,
-                    radius = radius
-                )
-                drawRect(glowBrush)
-            }
-            .clickable(enabled = isConnected) { onClick() }
+    Card(
+        onClick = { onClick() },
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(28.dp),
+        colors = CardDefaults.cardColors(containerColor = containerColor),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            // Header: Name + Status on left, Icon on right
-            Row(
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 20.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 18.dp, start = 22.dp, end = 22.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .size(58.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                contentAlignment = Alignment.Center
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = device.displayName,
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 19.sp,
-                            color = onSurfaceColor
-                        )
-                    )
-                    Text(
-                        text = if (isConnected) "Active" else "Disconnected",
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Normal,
-                            color = onSurfaceVariantColor
-                        ),
-                        modifier = Modifier.padding(top = 2.dp)
-                    )
-                }
-
-                // Top right icon
-                if (isConnected) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.gs_chevron_right_vd_theme_24),
-                        contentDescription = "Active (tap to open)",
-                        modifier = Modifier.size(24.dp),
-                        tint = onSurfaceColor
+                if (device.modelKey.contains("5i", ignoreCase = true)) {
+                    Image(
+                        painter = painterResource(id = device.caseRes),
+                        contentDescription = device.displayName,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.size(44.dp)
                     )
                 } else {
                     Icon(
-                        painter = painterResource(id = R.drawable.gs_bluetooth_disabled_vd_theme_24),
-                        contentDescription = "Disconnected",
-                        modifier = Modifier.size(24.dp),
-                        tint = onSurfaceVariantColor
+                        painter = painterResource(id = R.drawable.gs_tws_buds_vd_theme_48),
+                        contentDescription = device.displayName,
+                        tint = if (isConnected) primaryColor else onSurfaceVariantColor,
+                        modifier = Modifier.size(30.dp)
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.width(16.dp))
 
-            // Open case anchored and cropped to show upper half at 78% width
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-                contentAlignment = Alignment.BottomCenter
-            ) {
-                Image(
-                    painter = painterResource(id = device.openCaseRes),
-                    contentDescription = device.displayName,
-                    contentScale = ContentScale.FillWidth,
-                    alignment = Alignment.TopCenter,
-                    modifier = Modifier
-                        .fillMaxWidth(0.78f)
-                        .offset(y = 28.dp)
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = device.displayName,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 18.sp,
+                        color = onSurfaceColor
+                    )
+                )
+                Spacer(modifier = Modifier.height(3.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(if (isConnected) Color(0xFF34A853) else onSurfaceVariantColor.copy(alpha = 0.5f))
+                    )
+                    Text(
+                        text = if (isConnected) "Active • Connected" else "Disconnected",
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontSize = 13.sp,
+                            fontWeight = if (isConnected) FontWeight.Medium else FontWeight.Normal,
+                            color = if (isConnected) Color(0xFF34A853) else onSurfaceVariantColor
+                        )
+                    )
+                }
+            }
+
+            if (isConnected) {
+                Icon(
+                    painter = painterResource(id = R.drawable.gs_chevron_right_vd_theme_24),
+                    contentDescription = "Active (tap to open)",
+                    modifier = Modifier.size(22.dp),
+                    tint = onSurfaceColor
+                )
+            } else {
+                Icon(
+                    painter = painterResource(id = R.drawable.gs_bluetooth_disabled_vd_theme_24),
+                    contentDescription = "Disconnected",
+                    modifier = Modifier.size(22.dp),
+                    tint = onSurfaceVariantColor
                 )
             }
         }
@@ -2769,9 +2755,9 @@ fun AboutDeviceScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Image(
-                    painter = painterResource(id = deviceColor.openCaseRes),
+                    painter = painterResource(id = deviceColor.caseRes),
                     contentDescription = null,
-                    modifier = Modifier.fillMaxHeight(),
+                    modifier = Modifier.size(112.dp),
                     contentScale = ContentScale.Fit
                 )
             }

@@ -155,19 +155,14 @@ class FreeBudsManager(private val context: Context) {
             val displayName = rawName.replace("HUAWEI ", "", ignoreCase = true).trim()
             val connected = isDeviceConnected(dev)
 
-            val openCaseRes = when {
-                displayName.contains("4i", ignoreCase = true) -> R.drawable.freebuds_4i_case_open
-                displayName.contains("5i", ignoreCase = true) -> _deviceColor.value.openCaseRes
-                displayName.contains("6i", ignoreCase = true) -> R.drawable.freebuds_6i_case_open
-                else -> _deviceColor.value.openCaseRes
-            }
+            val caseRes = _deviceColor.value.caseRes
 
             PairedBudDevice(
                 device = dev,
                 displayName = displayName,
                 modelKey = rawName,
                 isConnected = connected,
-                openCaseRes = openCaseRes
+                caseRes = caseRes
             )
         }
 

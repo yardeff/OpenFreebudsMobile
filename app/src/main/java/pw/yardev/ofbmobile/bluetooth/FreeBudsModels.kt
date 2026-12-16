@@ -134,7 +134,7 @@ data class PairedBudDevice(
     val displayName: String,
     val modelKey: String,
     val isConnected: Boolean,
-    val openCaseRes: Int
+    val caseRes: Int
 )
 
 sealed interface ConnectionState {
@@ -149,32 +149,28 @@ enum class DeviceColor(
     val colorName: String,
     val leftRes: Int,
     val caseRes: Int,
-    val rightRes: Int,
-    val openCaseRes: Int
+    val rightRes: Int
 ) {
     ISLE_BLUE(
         code = "000145",
         colorName = "Isle Blue",
         leftRes = R.drawable.freebuds_5i_blue_left,
         caseRes = R.drawable.freebuds_5i_blue_case,
-        rightRes = R.drawable.freebuds_5i_blue_right,
-        openCaseRes = R.drawable.freebuds_5i_case_open_blue
+        rightRes = R.drawable.freebuds_5i_blue_right
     ),
     NEBULA_BLACK(
         code = "000124",
         colorName = "Nebula Black",
         leftRes = R.drawable.freebuds_5i_black_left,
         caseRes = R.drawable.freebuds_5i_black_case,
-        rightRes = R.drawable.freebuds_5i_black_right,
-        openCaseRes = R.drawable.freebuds_5i_case_open_black
+        rightRes = R.drawable.freebuds_5i_black_right
     ),
     CERAMIC_WHITE(
         code = "00013D",
         colorName = "Ceramic White",
         leftRes = R.drawable.freebuds_5i_white_left,
         caseRes = R.drawable.freebuds_5i_white_case,
-        rightRes = R.drawable.freebuds_5i_white_right,
-        openCaseRes = R.drawable.freebuds_5i_case_open_white
+        rightRes = R.drawable.freebuds_5i_white_right
     );
 
     companion object {
