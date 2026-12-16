@@ -15,7 +15,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import pw.yardev.ofbmobile.AncWidgetProvider
 import pw.yardev.ofbmobile.R
 import java.io.IOException
 import java.io.InputStream
@@ -324,7 +323,6 @@ class FreeBudsManager(private val context: Context) {
                 outputStream?.write(pkg)
                 outputStream?.flush()
                 _ancState.update { it.copy(mode = mode) }
-                AncWidgetProvider.updateAllWidgets(context, mode)
                 Log.d(TAG, "Sent ANC mode $mode")
                 delay(300)
                 queryAnc()
@@ -879,7 +877,6 @@ class FreeBudsManager(private val context: Context) {
             val level = p1[0].toInt() and 0xFF
             val mode = p1[1].toInt() and 0xFF
             _ancState.value = AncState(mode = mode, level = level)
-            AncWidgetProvider.updateAllWidgets(context, mode)
             Log.d(TAG, "Parsed ANC state: mode=$mode, level=$level")
         }
     }

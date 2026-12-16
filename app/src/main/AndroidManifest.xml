@@ -45,19 +45,6 @@
             </intent-filter>
         </service>
 
-        <!-- GoPro Minimalist Tactile ANC Widget -->
-        <receiver
-            android:name=".AncWidgetProvider"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="pw.yardev.ofbmobile.ACTION_SET_ANC" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/widget_gopro_info" />
-        </receiver>
-
         <!-- Background Bluetooth Auto-Connect Receiver -->
         <receiver
             android:name=".BluetoothConnectionReceiver"
