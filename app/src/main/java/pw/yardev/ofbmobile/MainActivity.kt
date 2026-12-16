@@ -46,9 +46,15 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -491,8 +497,27 @@ fun AboutAppBottomSheet(
 
             Spacer(modifier = Modifier.height(4.dp))
 
+            val primaryColor = MaterialTheme.colorScheme.primary
+            val authorText = buildAnnotatedString {
+                append("by yardev • Based on OpenFreebuds by ")
+                withLink(
+                    LinkAnnotation.Url(
+                        url = "https://github.com/melianmiko/OpenFreebuds",
+                        styles = TextLinkStyles(
+                            style = SpanStyle(
+                                color = primaryColor,
+                                textDecoration = TextDecoration.Underline,
+                                fontWeight = FontWeight.Medium
+                            )
+                        )
+                    )
+                ) {
+                    append("melianmiko")
+                }
+            }
+
             Text(
-                text = "by yardev • Based on OpenFreebuds by melianmiko",
+                text = authorText,
                 style = MaterialTheme.typography.bodySmall.copy(
                     fontSize = 13.sp,
                     color = onSurfaceVariantColor
@@ -501,27 +526,13 @@ fun AboutAppBottomSheet(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            FilledTonalButton(
+                onClick = {
+                    uriHandler.openUri("https://github.com/yardeff/OpenFreebudsMobile")
+                },
+                shape = RoundedCornerShape(14.dp)
             ) {
-                FilledTonalButton(
-                    onClick = {
-                        uriHandler.openUri("https://github.com/yardeff/OpenFreebudsMobile")
-                    },
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    Text("Source code", fontSize = 13.sp)
-                }
-
-                OutlinedButton(
-                    onClick = {
-                        uriHandler.openUri("https://github.com/melianmiko/OpenFreebuds")
-                    },
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    Text("Original OpenFreebuds", fontSize = 13.sp)
-                }
+                Text("Source code", fontSize = 13.sp)
             }
 
             Spacer(modifier = Modifier.height(18.dp))
