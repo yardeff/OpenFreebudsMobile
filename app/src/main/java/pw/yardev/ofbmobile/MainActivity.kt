@@ -3146,49 +3146,45 @@ fun BatteryHeroShowcase(
                 .padding(horizontal = 14.dp, vertical = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Visual Stage: Large Case anchored lower-center + Floating Earbuds hovering above-left & above-right
-            Box(
+            // Visual Stage: Large Case in center + Floating Earbuds cleanly on the sides
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(220.dp)
+                    .height(184.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceEvenly
             ) {
-                // Large Case at lower center
-                Image(
-                    painter = painterResource(id = caseRes),
-                    contentDescription = "Charging Case",
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .size(164.dp)
-                )
-
-                // Left floating earbud (hovering upper-left with clear separation)
+                // Left floating earbud
                 Image(
                     painter = painterResource(id = leftRes),
                     contentDescription = "Left Earbud",
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(start = 10.dp, top = 8.dp)
-                        .size(96.dp)
+                        .size(86.dp)
                         .graphicsLayer {
                             translationY = leftFloatY.dp.toPx()
-                            rotationZ = -12f
+                            rotationZ = -8f
                         }
                 )
 
-                // Right floating earbud (hovering upper-right with clear separation)
+                // Large Case
+                Image(
+                    painter = painterResource(id = caseRes),
+                    contentDescription = "Charging Case",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.size(148.dp)
+                )
+
+                // Right floating earbud
                 Image(
                     painter = painterResource(id = rightRes),
                     contentDescription = "Right Earbud",
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(end = 10.dp, top = 8.dp)
-                        .size(96.dp)
+                        .size(86.dp)
                         .graphicsLayer {
                             translationY = rightFloatY.dp.toPx()
-                            rotationZ = 12f
+                            rotationZ = 8f
                         }
                 )
             }
