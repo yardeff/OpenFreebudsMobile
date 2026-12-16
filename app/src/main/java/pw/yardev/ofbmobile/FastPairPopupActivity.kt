@@ -123,7 +123,7 @@ class FastPairPopupActivity : ComponentActivity() {
                         if (isTopPill) {
                             pillProgress.animateTo(
                                 targetValue = 0f,
-                                animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing)
+                                animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing)
                             )
                         } else {
                             visible = false
@@ -139,10 +139,7 @@ class FastPairPopupActivity : ComponentActivity() {
                     if (isTopPill) {
                         pillProgress.animateTo(
                             targetValue = 1f,
-                            animationSpec = spring(
-                                dampingRatio = 0.84f,
-                                stiffness = 280f
-                            )
+                            animationSpec = tween(durationMillis = 560, easing = FastOutSlowInEasing)
                         )
                         delay((pillDurationSec * 1000L).toLong())
                         dismissPopup()
@@ -345,67 +342,77 @@ private fun TopPillPopup(
             val targetTop = cutoutBottom + with(density) { 8.dp.toPx() }
             val targetCy = targetTop + targetH / 2f
 
-            // Smooth nonlinear easing for width/height so it stays droplet-shaped early, then widens into pill
-            val shapeP = (clampedP * clampedP * (3f - 2f * clampedP))
-            val widenP = ((clampedP - 0.15f) / 0.85f).coerceIn(0f, 1f)
-            val curW = lerp(rCam * 2f, targetW, widenP)
-            val curH = lerp(rCam * 2f, targetH, shapeP)
-            val curCy = lerp(cyCam, targetCy, p)
+            fun smoothstep(t: Float): Float {
+                val x = t.coerceIn(0f, 1f)
+                return x * x * (3f - 2f * x)
+            }
+
+            // Phase 1 (0.00 -> 0.62): Drop moves down from camera as a round droplet
+            val moveP = smoothstep(clampedP / 0.62f)
+            // Phase 2 (0.20 -> 0.82): Height grows into pill height
+            val heightP = smoothstep((clampedP - 0.18f) / 0.64f)
+            // Phase 3 (0.48 -> 1.00): Width blooms horizontally into full pill AFTER drop lands
+            val widenP = smoothstep((clampedP - 0.48f) / 0.52f)
+
+            val dropBaseSize = maxOf(rCam * 2f, with(density) { 36.dp.toPx() })
+            val curW = lerp(rCam * 2f, dropBaseSize, smoothstep(clampedP / 0.45f))
+                .let { lerp(it, targetW, widenP) }
+            val curH = lerp(rCam * 2f, targetH, heightP)
+            val curCy = lerp(cyCam, targetCy, moveP)
             val curLeft = cx - curW / 2f
             val curTop = curCy - curH / 2f
             val curCorner = lerp(rCam, with(density) { 24.dp.toPx() }, widenP)
 
-            val topColor = lerpColor(Color.Black, pillBg, ((clampedP - 0.55f) / 0.45f).coerceIn(0f, 1f))
+            val topColor = lerpColor(Color.Black, pillBg, smoothstep((clampedP - 0.55f) / 0.40f))
             val liquidBrush = Brush.verticalGradient(
                 colorStops = arrayOf(
                     0.0f to topColor,
-                    0.45f to lerpColor(Color.Black, pillBg, (clampedP / 0.7f).coerceIn(0f, 1f)),
+                    0.45f to lerpColor(Color.Black, pillBg, smoothstep(clampedP / 0.72f)),
                     1.0f to pillBg
                 ),
                 startY = cyCam - rCam,
                 endY = curTop + curH
             )
 
-            // Liquid teardrop neck bridging camera circle -> expanding droplet (active for p in 0.02..0.76)
-            val neckWindow = ((clampedP - 0.02f) / 0.74f).coerceIn(0f, 1f)
-            val neckStrength = sin(neckWindow * PI).toFloat()
-            if (neckStrength > 0.02f && curTop > cyCam - rCam * 0.2f) {
-                val topAnchorX = rCam * 0.86f
-                val botAnchorX = lerp(rCam * 0.86f, curW * 0.24f, widenP)
-                val botAnchorY = curTop + curH * 0.28f
-                val midY = (cyCam + botAnchorY) / 2f
-                val waistHalfW = lerp(rCam * 0.78f, with(density) { 1.5.dp.toPx() }, neckWindow) * neckStrength
+            // Continuous liquid neck from camera center (cyCam) to droplet center (curCy)
+            // Active for p in 0.01..0.68 -> guaranteed zero gap because endpoints are at both centers!
+            val neckLife = ((clampedP - 0.01f) / 0.67f).coerceIn(0f, 1f)
+            if (clampedP in 0.01f..0.68f && curCy > cyCam + 1f) {
+                val pinch = 1f - smoothstep((neckLife - 0.45f) / 0.55f)
+                val topAnchorX = rCam * 0.90f * (0.4f + 0.6f * pinch)
+                val botAnchorX = minOf(curW * 0.42f, with(density) { 18.dp.toPx() }) * (0.35f + 0.65f * pinch)
+                val midY = (cyCam + curCy) / 2f
+                val waistHalfW = lerp(rCam * 0.80f, 0.5f, smoothstep(neckLife)) * pinch
 
-                val neckPath = Path().apply {
-                    moveTo(cx - topAnchorX, cyCam)
-                    cubicTo(
-                        cx - topAnchorX, midY - (midY - cyCam) * 0.3f,
-                        cx - waistHalfW, midY - (botAnchorY - midY) * 0.25f,
-                        cx - waistHalfW, midY
-                    )
-                    cubicTo(
-                        cx - waistHalfW, midY + (botAnchorY - midY) * 0.3f,
-                        cx - botAnchorX, botAnchorY - curH * 0.14f,
-                        cx - botAnchorX, botAnchorY
-                    )
-                    lineTo(cx + botAnchorX, botAnchorY)
-                    cubicTo(
-                        cx + botAnchorX, botAnchorY - curH * 0.14f,
-                        cx + waistHalfW, midY + (botAnchorY - midY) * 0.3f,
-                        cx + waistHalfW, midY
-                    )
-                    cubicTo(
-                        cx + waistHalfW, midY - (botAnchorY - midY) * 0.25f,
-                        cx + topAnchorX, midY - (midY - cyCam) * 0.3f,
-                        cx + topAnchorX, cyCam
-                    )
-                    close()
-                }
-                drawPath(path = neckPath, brush = liquidBrush)
+                if (waistHalfW > 0.5f) {
+                    val neckPath = Path().apply {
+                        moveTo(cx - topAnchorX, cyCam)
+                        cubicTo(
+                            cx - topAnchorX, midY - (midY - cyCam) * 0.25f,
+                            cx - waistHalfW, midY - (curCy - midY) * 0.25f,
+                            cx - waistHalfW, midY
+                        )
+                        cubicTo(
+                            cx - waistHalfW, midY + (curCy - midY) * 0.25f,
+                            cx - botAnchorX, curCy - (curCy - midY) * 0.25f,
+                            cx - botAnchorX, curCy
+                        )
+                        lineTo(cx + botAnchorX, curCy)
+                        cubicTo(
+                            cx + botAnchorX, curCy - (curCy - midY) * 0.25f,
+                            cx + waistHalfW, midY + (curCy - midY) * 0.25f,
+                            cx + waistHalfW, midY
+                        )
+                        cubicTo(
+                            cx + waistHalfW, midY - (curCy - midY) * 0.25f,
+                            cx + topAnchorX, midY - (midY - cyCam) * 0.25f,
+                            cx + topAnchorX, cyCam
+                        )
+                        close()
+                    }
+                    drawPath(path = neckPath, brush = liquidBrush)
 
-                // Camera circle anchor that shrinks away once droplet detaches
-                val camCircleRadius = rCam * (1f - ((clampedP - 0.55f) / 0.25f).coerceIn(0f, 1f))
-                if (camCircleRadius > 0.5f) {
+                    val camCircleRadius = rCam * (0.35f + 0.65f * pinch)
                     drawCircle(
                         color = Color.Black,
                         radius = camCircleRadius,
