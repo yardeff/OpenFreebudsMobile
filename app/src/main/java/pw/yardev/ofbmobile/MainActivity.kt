@@ -300,6 +300,7 @@ fun HomeScreen(
     val isDark = isSystemInDarkTheme()
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
+    var showSupportedSheet by remember { mutableStateOf(false) }
 
     val backgroundColor = MaterialTheme.colorScheme.background
     val onSurfaceColor = MaterialTheme.colorScheme.onSurface
@@ -318,6 +319,23 @@ fun HomeScreen(
                         ),
                         modifier = Modifier.padding(start = 4.dp)
                     )
+                },
+                actions = {
+                    IconButton(
+                        onClick = { showSupportedSheet = true },
+                        modifier = Modifier
+                            .padding(end = 8.dp)
+                            .size(42.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.gs_info_vd_theme_24),
+                            contentDescription = "Supported devices",
+                            tint = onSurfaceColor,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = backgroundColor
@@ -405,6 +423,189 @@ fun HomeScreen(
             }
 
             Spacer(modifier = Modifier.height(24.dp))
+        }
+    }
+
+    if (showSupportedSheet) {
+        SupportedDevicesBottomSheet(
+            onDismiss = { showSupportedSheet = false }
+        )
+    }
+}
+
+private data class SupportedBudModel(
+    val name: String,
+    val details: String,
+    val imageRes: Int,
+    val status: String
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SupportedDevicesBottomSheet(
+    onDismiss: () -> Unit
+) {
+    val isDark = isSystemInDarkTheme()
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val surfaceContainer = MaterialTheme.colorScheme.surfaceContainer
+    val onSurfaceColor = MaterialTheme.colorScheme.onSurface
+    val onSurfaceVariantColor = MaterialTheme.colorScheme.onSurfaceVariant
+
+    val supportedModels = remember {
+        listOf(
+            SupportedBudModel(
+                name = "HUAWEI FreeBuds 5i",
+                details = "Full support • ANC depth, Multipoint, Gestures, EQ, LDAC, Low-latency",
+                imageRes = R.drawable.freebuds_5i_case_open_blue,
+                status = "Verified"
+            ),
+            SupportedBudModel(
+                name = "HUAWEI FreeBuds 4i",
+                details = "ANC, In-ear detection, Double-tap & Touch-and-hold",
+                imageRes = R.drawable.freebuds_4i_case_open,
+                status = "Supported"
+            ),
+            SupportedBudModel(
+                name = "HUAWEI FreeBuds 6i",
+                details = "ANC depth, Multipoint, Gestures, EQ presets, Low-latency",
+                imageRes = R.drawable.freebuds_6i_case_open,
+                status = "Supported"
+            )
+        )
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+        dragHandle = {
+            BottomSheetDefaults.DragHandle(
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+            )
+        }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp)
+                .padding(bottom = 36.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 18.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isDark) 0.5f else 0.7f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.gs_info_vd_theme_24),
+                        contentDescription = null,
+                        tint = primaryColor,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(16.dp))
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Supported earbuds",
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 20.sp,
+                            color = onSurfaceColor
+                        )
+                    )
+                    Text(
+                        text = "Currently supported i-Series models",
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontSize = 12.sp,
+                            color = onSurfaceVariantColor
+                        ),
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
+                }
+            }
+
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                supportedModels.forEach { model ->
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(22.dp),
+                        color = surfaceContainer,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f))
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Image(
+                                painter = painterResource(id = model.imageRes),
+                                contentDescription = model.name,
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.size(54.dp)
+                            )
+
+                            Spacer(modifier = Modifier.width(14.dp))
+
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        text = model.name,
+                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 15.sp,
+                                            color = onSurfaceColor
+                                        )
+                                    )
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = if (model.status == "Verified") {
+                                            Color(0xFF34A853).copy(alpha = 0.16f)
+                                        } else {
+                                            primaryColor.copy(alpha = 0.14f)
+                                        }
+                                    ) {
+                                        Text(
+                                            text = model.status,
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontSize = 10.sp,
+                                                color = if (model.status == "Verified") Color(0xFF34A853) else primaryColor
+                                            ),
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = model.details,
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        fontSize = 12.sp,
+                                        lineHeight = 16.sp,
+                                        color = onSurfaceVariantColor
+                                    ),
+                                    modifier = Modifier.padding(top = 3.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
