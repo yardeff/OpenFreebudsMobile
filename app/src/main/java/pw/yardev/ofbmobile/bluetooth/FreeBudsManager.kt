@@ -80,8 +80,7 @@ class FreeBudsManager(private val context: Context) {
     private fun isISeries(name: String?): Boolean {
         if (name.isNullOrBlank()) return false
         val lower = name.lowercase()
-        return lower.contains("4i") || lower.contains("5i") || lower.contains("6i") ||
-               lower.contains("earbuds 2") || lower.contains("earbuds2")
+        return lower.contains("4i") || lower.contains("5i") || lower.contains("6i")
     }
 
     private val bluetoothReceiver = object : BroadcastReceiver() {

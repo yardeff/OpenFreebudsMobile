@@ -447,8 +447,6 @@ fun AboutAppBottomSheet(
 
     val compatibleDevices = remember {
         listOf(
-            "HONOR Earbuds 2",
-            "HONOR Earbuds 2 Lite",
             "HUAWEI FreeBuds 4i",
             "HUAWEI FreeBuds 5i",
             "HUAWEI FreeBuds 6i"
@@ -503,13 +501,27 @@ fun AboutAppBottomSheet(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            FilledTonalButton(
-                onClick = {
-                    uriHandler.openUri("https://github.com/yardeff/OpenFreebudsMobile")
-                },
-                shape = RoundedCornerShape(14.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text("Source code", fontSize = 13.sp)
+                FilledTonalButton(
+                    onClick = {
+                        uriHandler.openUri("https://github.com/yardeff/OpenFreebudsMobile")
+                    },
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Text("Source code", fontSize = 13.sp)
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        uriHandler.openUri("https://github.com/melianmiko/OpenFreebuds")
+                    },
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Text("Original OpenFreebuds", fontSize = 13.sp)
+                }
             }
 
             Spacer(modifier = Modifier.height(18.dp))
