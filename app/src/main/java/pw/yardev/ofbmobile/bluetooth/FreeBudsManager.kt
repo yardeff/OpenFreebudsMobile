@@ -74,8 +74,22 @@ class FreeBudsManager(private val context: Context) {
 
     private var activeSocket: BluetoothSocket? = null
     private var outputStream: OutputStream? = null
+    private val writeLock = Any()
     private var connectionJob: Job? = null
     private var pollingJob: Job? = null
+
+    private fun writePacket(bytes: ByteArray): Boolean {
+        synchronized(writeLock) {
+            val os = outputStream
+            if (os == null || activeSocket?.isConnected != true) {
+                Log.w(TAG, "Cannot write packet: SPP socket not connected")
+                return false
+            }
+            os.write(bytes)
+            os.flush()
+            return true
+        }
+    }
 
     private fun isISeries(name: String?): Boolean {
         if (name.isNullOrBlank()) return false
@@ -318,8 +332,7 @@ class FreeBudsManager(private val context: Context) {
         coroutineScope.launch {
             try {
                 val pkg = HuaweiSppProtocol.buildPackage(HuaweiSppProtocol.CMD_ANC_SET, listOf(Pair(1, data)))
-                outputStream?.write(pkg)
-                outputStream?.flush()
+                if (!writePacket(pkg)) return@launch
                 _ancState.update { it.copy(mode = mode) }
                 Log.d(TAG, "Sent ANC mode $mode")
                 delay(300)
@@ -337,8 +350,7 @@ class FreeBudsManager(private val context: Context) {
         coroutineScope.launch {
             try {
                 val pkg = HuaweiSppProtocol.buildPackage(HuaweiSppProtocol.CMD_ANC_SET, listOf(Pair(1, data)))
-                outputStream?.write(pkg)
-                outputStream?.flush()
+                if (!writePacket(pkg)) return@launch
                 _ancState.update { it.copy(level = level) }
                 Log.d(TAG, "Sent ANC level $level")
                 delay(300)
@@ -361,8 +373,7 @@ class FreeBudsManager(private val context: Context) {
                     HuaweiSppProtocol.CMD_AUTO_PAUSE_WRITE,
                     listOf(Pair(1, data))
                 )
-                outputStream?.write(pkg)
-                outputStream?.flush()
+                if (!writePacket(pkg)) return@launch
                 _autoPauseState.value = enabled
                 Log.d(TAG, "TX AutoPause write: $enabled")
                 delay(300)
@@ -385,8 +396,7 @@ class FreeBudsManager(private val context: Context) {
                     HuaweiSppProtocol.CMD_LOW_LATENCY,
                     listOf(Pair(1, data))
                 )
-                outputStream?.write(pkg)
-                outputStream?.flush()
+                if (!writePacket(pkg)) return@launch
                 _lowLatencyState.value = enabled
                 Log.d(TAG, "TX LowLatency write: $enabled")
                 delay(300)
@@ -413,8 +423,7 @@ class FreeBudsManager(private val context: Context) {
                     HuaweiSppProtocol.CMD_DUAL_TAP_WRITE,
                     listOf(Pair(param, byteArrayOf(code.toByte())))
                 )
-                outputStream?.write(pkg)
-                outputStream?.flush()
+                if (!writePacket(pkg)) return@launch
                 _gesturesState.update {
                     if (isLeft) it.copy(doubleTapLeft = code) else it.copy(doubleTapRight = code)
                 }
@@ -434,8 +443,7 @@ class FreeBudsManager(private val context: Context) {
                     HuaweiSppProtocol.CMD_TRIPLE_TAP_WRITE,
                     listOf(Pair(param, byteArrayOf(code.toByte())))
                 )
-                outputStream?.write(pkg)
-                outputStream?.flush()
+                if (!writePacket(pkg)) return@launch
                 _gesturesState.update {
                     if (isLeft) it.copy(tripleTapLeft = code) else it.copy(tripleTapRight = code)
                 }
@@ -455,8 +463,7 @@ class FreeBudsManager(private val context: Context) {
                     HuaweiSppProtocol.CMD_LONG_TAP_SPLIT_WRITE_BASE,
                     listOf(Pair(param, byteArrayOf(code.toByte())))
                 )
-                outputStream?.write(pkg)
-                outputStream?.flush()
+                if (!writePacket(pkg)) return@launch
                 _gesturesState.update {
                     if (isLeft) it.copy(longTapLeft = code) else it.copy(longTapRight = code)
                 }
@@ -475,8 +482,7 @@ class FreeBudsManager(private val context: Context) {
                     HuaweiSppProtocol.CMD_LONG_TAP_SPLIT_WRITE_ANC,
                     listOf(Pair(1, byteArrayOf(code.toByte())), Pair(2, byteArrayOf(code.toByte())))
                 )
-                outputStream?.write(pkg)
-                outputStream?.flush()
+                if (!writePacket(pkg)) return@launch
                 _gesturesState.update { it.copy(ancCycleCode = code) }
                 delay(200)
                 sendReadRequest(HuaweiSppProtocol.CMD_LONG_TAP_SPLIT_READ_ANC, listOf(1, 2))
@@ -494,8 +500,7 @@ class FreeBudsManager(private val context: Context) {
                     HuaweiSppProtocol.CMD_SWIPE_WRITE,
                     listOf(Pair(1, byteArrayOf(code)), Pair(2, byteArrayOf(code)))
                 )
-                outputStream?.write(pkg)
-                outputStream?.flush()
+                if (!writePacket(pkg)) return@launch
                 _gesturesState.update { it.copy(swipeGesture = if (enabled) 0 else -1) }
                 delay(200)
                 sendReadRequest(HuaweiSppProtocol.CMD_SWIPE_READ, listOf(1, 2))
@@ -517,8 +522,7 @@ class FreeBudsManager(private val context: Context) {
                     HuaweiSppProtocol.CMD_EQ_WRITE,
                     listOf(Pair(1, byteArrayOf(preset.id.toByte())))
                 )
-                outputStream?.write(pkg)
-                outputStream?.flush()
+                if (!writePacket(pkg)) return@launch
                 _soundState.update { it.copy(eqPreset = preset) }
                 Log.d(TAG, "TX EQ Preset write: ${preset.title} (${preset.id})")
                 delay(200)
@@ -536,8 +540,7 @@ class FreeBudsManager(private val context: Context) {
                     HuaweiSppProtocol.CMD_SOUND_QUALITY_WRITE,
                     listOf(Pair(1, byteArrayOf(pref.id.toByte())))
                 )
-                outputStream?.write(pkg)
-                outputStream?.flush()
+                if (!writePacket(pkg)) return@launch
                 _soundState.update { it.copy(qualityPreference = pref) }
                 Log.d(TAG, "TX Sound Quality Preference write: ${pref.title} (${pref.id})")
                 delay(200)
@@ -560,8 +563,7 @@ class FreeBudsManager(private val context: Context) {
                     HuaweiSppProtocol.CMD_DUAL_CONNECT_ENUMERATE,
                     listOf(Pair(1, ByteArray(0)))
                 )
-                outputStream?.write(pkg)
-                outputStream?.flush()
+                if (!writePacket(pkg)) return@launch
                 Log.d(TAG, "TX DualConnect enumerate")
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to send DualConnect enumerate: ${e.message}")
@@ -631,8 +633,7 @@ class FreeBudsManager(private val context: Context) {
                     HuaweiSppProtocol.CMD_DUAL_CONNECT_ENABLED_WRITE,
                     listOf(Pair(1, data))
                 )
-                outputStream?.write(pkg)
-                outputStream?.flush()
+                if (!writePacket(pkg)) return@launch
                 _dualConnectState.update { it.copy(isEnabled = enabled) }
                 delay(300)
                 queryDualConnect()
@@ -672,8 +673,7 @@ class FreeBudsManager(private val context: Context) {
                         Pair(2, byteArrayOf(1))
                     )
                 )
-                outputStream?.write(pkg)
-                outputStream?.flush()
+                if (!writePacket(pkg)) return@launch
                 Log.d(TAG, "TX VoiceLanguage write: $locale")
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to set voice language: ${e.message}")
@@ -689,8 +689,7 @@ class FreeBudsManager(private val context: Context) {
                     HuaweiSppProtocol.CMD_DUAL_CONNECT_PREFERRED_WRITE,
                     listOf(Pair(1, macBytes))
                 )
-                outputStream?.write(pkg)
-                outputStream?.flush()
+                if (!writePacket(pkg)) return@launch
                 delay(300)
                 queryDualConnect()
             } catch (e: Exception) {
@@ -707,8 +706,7 @@ class FreeBudsManager(private val context: Context) {
                     HuaweiSppProtocol.CMD_DUAL_CONNECT_EXECUTE,
                     listOf(Pair(cmdId, macBytes))
                 )
-                outputStream?.write(pkg)
-                outputStream?.flush()
+                if (!writePacket(pkg)) return@launch
                 delay(500)
                 queryDualConnect()
             } catch (e: Exception) {
@@ -733,8 +731,7 @@ class FreeBudsManager(private val context: Context) {
         coroutineScope.launch {
             try {
                 val data = HuaweiSppProtocol.buildReadRequest(cmd, paramIds)
-                outputStream?.write(data)
-                outputStream?.flush()
+                if (!writePacket(data)) return@launch
                 Log.d(TAG, "TX Read -> ${data.joinToString(" ") { "%02X".format(it) }}")
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to send read request: ${e.message}")
