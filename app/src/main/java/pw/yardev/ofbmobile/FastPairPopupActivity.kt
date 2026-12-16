@@ -123,7 +123,7 @@ class FastPairPopupActivity : ComponentActivity() {
                         if (isTopPill) {
                             pillProgress.animateTo(
                                 targetValue = 0f,
-                                animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing)
+                                animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing)
                             )
                         } else {
                             visible = false
@@ -139,7 +139,7 @@ class FastPairPopupActivity : ComponentActivity() {
                     if (isTopPill) {
                         pillProgress.animateTo(
                             targetValue = 1f,
-                            animationSpec = tween(durationMillis = 560, easing = FastOutSlowInEasing)
+                            animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing)
                         )
                         delay((pillDurationSec * 1000L).toLong())
                         dismissPopup()
