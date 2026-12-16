@@ -1,9 +1,12 @@
 package pw.yardev.ofbmobile
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -97,29 +100,52 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         freeBudsManager = (application as OpenFreebudsApp).freeBudsManager
+        val openConnected = intent?.getBooleanExtra(FastPairPopupActivity.EXTRA_OPEN_CONNECTED, false) == true
 
         setContent {
             OpenFreebudsMobileTheme {
-                MainAppNavigation(freeBudsManager = freeBudsManager)
+                MainAppNavigation(
+                    freeBudsManager = freeBudsManager,
+                    openConnectedOnLaunch = openConnected
+                )
             }
         }
     }
 
     override fun onResume() {
         super.onResume()
+        freeBudsManager.isMainAppForeground = true
         freeBudsManager.refreshPairedDevices()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        freeBudsManager.isMainAppForeground = false
     }
 
     override fun onDestroy() {
         super.onDestroy()
-        // Keep freeBudsManager alive in application scope for Widget and Quick Settings Tile
+        // Keep freeBudsManager alive in application scope for Quick Settings Tile & Fast Pair Popup
     }
 }
 
 @Composable
-fun MainAppNavigation(freeBudsManager: FreeBudsManager) {
+fun MainAppNavigation(
+    freeBudsManager: FreeBudsManager,
+    openConnectedOnLaunch: Boolean = false
+) {
     val context = LocalContext.current
     var currentScreen by remember { mutableStateOf<Screen>(Screen.Home) }
+    val pairedDevices by freeBudsManager.pairedDevices.collectAsState()
+
+    LaunchedEffect(openConnectedOnLaunch, pairedDevices) {
+        if (openConnectedOnLaunch && currentScreen is Screen.Home) {
+            val active = pairedDevices.firstOrNull { it.isConnected }
+            if (active != null) {
+                currentScreen = Screen.Details(active)
+            }
+        }
+    }
 
     var hasPermission by remember {
         mutableStateOf(
@@ -703,6 +729,7 @@ fun DeviceDetailsScreen(
     val dualConnectState by freeBudsManager.dualConnectState.collectAsState()
     val autoPauseEnabled by freeBudsManager.autoPauseState.collectAsState()
     val lowLatencyEnabled by freeBudsManager.lowLatencyState.collectAsState()
+    val fastPairPopupEnabled by freeBudsManager.fastPairPopupEnabled.collectAsState()
     val soundState by freeBudsManager.soundState.collectAsState()
     val voiceLanguageOptions by freeBudsManager.voiceLanguageOptions.collectAsState()
     var showVoiceLanguageSheet by remember { mutableStateOf(false) }
@@ -1166,6 +1193,40 @@ fun DeviceDetailsScreen(
                                 contentDescription = null,
                                 tint = onSurfaceVariantColor,
                                 modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    )
+
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    )
+
+                    val context = LocalContext.current
+                    val canOverlay = Settings.canDrawOverlays(context)
+                    StockMoreControlRow(
+                        drawableRes = R.drawable.gs_notifications_vd_theme_24,
+                        title = "Connection popup",
+                        subtitle = if (canOverlay) {
+                            "Show Fast Pair style sheet on connect"
+                        } else {
+                            "Requires \"Display over other apps\" permission"
+                        },
+                        trailing = {
+                            Switch(
+                                checked = fastPairPopupEnabled && canOverlay,
+                                onCheckedChange = { enabled ->
+                                    if (enabled && !Settings.canDrawOverlays(context)) {
+                                        val permIntent = Intent(
+                                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                            Uri.parse("package:${context.packageName}")
+                                        )
+                                        context.startActivity(permIntent)
+                                        freeBudsManager.setFastPairPopupEnabled(true)
+                                    } else {
+                                        freeBudsManager.setFastPairPopupEnabled(enabled)
+                                    }
+                                }
                             )
                         }
                     )

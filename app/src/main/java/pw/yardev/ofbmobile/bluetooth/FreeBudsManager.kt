@@ -9,12 +9,14 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.provider.Settings
 import android.util.Log
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import pw.yardev.ofbmobile.FastPairPopupActivity
 import pw.yardev.ofbmobile.R
 import java.io.IOException
 import java.io.InputStream
@@ -71,6 +73,18 @@ class FreeBudsManager(private val context: Context) {
 
     private val _pairedDevices = MutableStateFlow<List<PairedBudDevice>>(emptyList())
     val pairedDevices: StateFlow<List<PairedBudDevice>> = _pairedDevices.asStateFlow()
+
+    private val prefs = context.getSharedPreferences("ofb_prefs", Context.MODE_PRIVATE)
+    private val _fastPairPopupEnabled = MutableStateFlow(prefs.getBoolean("fast_pair_popup", true))
+    val fastPairPopupEnabled: StateFlow<Boolean> = _fastPairPopupEnabled.asStateFlow()
+
+    var isMainAppForeground: Boolean = false
+    private var hasShownPopupForSession: Boolean = false
+
+    fun setFastPairPopupEnabled(enabled: Boolean) {
+        _fastPairPopupEnabled.value = enabled
+        prefs.edit().putBoolean("fast_pair_popup", enabled).apply()
+    }
 
     private var activeSocket: BluetoothSocket? = null
     private var outputStream: OutputStream? = null
@@ -971,6 +985,21 @@ class FreeBudsManager(private val context: Context) {
             )
         }
         Log.d(TAG, "Updated battery: L=$left% (chg=$isLeftCharging), R=$right% (chg=$isRightCharging), Case=$case% (chg=$isCaseCharging)")
+
+        if (!hasShownPopupForSession && (left != null || right != null || case != null)) {
+            hasShownPopupForSession = true
+            if (_fastPairPopupEnabled.value && !isMainAppForeground && Settings.canDrawOverlays(context)) {
+                try {
+                    val popupIntent = Intent(context, FastPairPopupActivity::class.java).apply {
+                        flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                    }
+                    context.startActivity(popupIntent)
+                    Log.d(TAG, "Launched FastPairPopupActivity")
+                } catch (e: Exception) {
+                    Log.e(TAG, "Failed to launch FastPairPopupActivity: ${e.message}")
+                }
+            }
+        }
     }
 
     private fun parseDeviceInfo(pkg: HuaweiPackage) {
@@ -1043,6 +1072,7 @@ class FreeBudsManager(private val context: Context) {
             _batteryState.value = BatteryState()
             _deviceInfo.value = DeviceInfo(isLoaded = false)
             _lowLatencyState.value = false
+            hasShownPopupForSession = false
         }
         _connectionState.value = ConnectionState.Disconnected
         refreshPairedDevices()
