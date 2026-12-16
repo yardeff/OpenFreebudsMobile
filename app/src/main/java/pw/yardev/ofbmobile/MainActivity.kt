@@ -3150,7 +3150,7 @@ fun BatteryHeroShowcase(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(180.dp),
+                    .height(200.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // Left floating earbud (identical weight to right)
@@ -3160,7 +3160,7 @@ fun BatteryHeroShowcase(
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
                         .weight(1f)
-                        .height(86.dp)
+                        .height(88.dp)
                         .graphicsLayer {
                             translationY = leftFloatY.dp.toPx()
                             rotationZ = -8f
@@ -3173,8 +3173,8 @@ fun BatteryHeroShowcase(
                     contentDescription = "Charging Case",
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
-                        .weight(1.75f)
-                        .height(152.dp)
+                        .weight(2.15f)
+                        .height(176.dp)
                 )
 
                 // Right floating earbud (identical weight to left)
@@ -3184,7 +3184,7 @@ fun BatteryHeroShowcase(
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
                         .weight(1f)
-                        .height(86.dp)
+                        .height(88.dp)
                         .graphicsLayer {
                             translationY = rightFloatY.dp.toPx()
                             rotationZ = 8f
