@@ -8,6 +8,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.core.view.WindowCompat
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -38,12 +39,20 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp as lerpColor
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import pw.yardev.ofbmobile.bluetooth.ConnectionState
@@ -69,6 +78,15 @@ class FastPairPopupActivity : ComponentActivity() {
             window.isStatusBarContrastEnforced = false
             window.isNavigationBarContrastEnforced = false
         }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                } else {
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                }
+            }
+        }
 
         val manager = (application as OpenFreebudsApp).freeBudsManager
         val isPreview = intent?.getBooleanExtra(EXTRA_IS_PREVIEW, false) == true
@@ -82,12 +100,24 @@ class FastPairPopupActivity : ComponentActivity() {
                 val popupStyle by manager.popupStyle.collectAsState()
 
                 var visible by remember { mutableStateOf(false) }
+                var isDismissing by remember { mutableStateOf(false) }
+                val pillProgress = remember { Animatable(0f) }
                 val scope = rememberCoroutineScope()
+                val isTopPill = popupStyle == PopupStyle.TOP_PILL
 
                 fun dismissPopup() {
+                    if (isDismissing) return
+                    isDismissing = true
                     scope.launch {
-                        visible = false
-                        delay(240)
+                        if (isTopPill) {
+                            pillProgress.animateTo(
+                                targetValue = 0f,
+                                animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing)
+                            )
+                        } else {
+                            visible = false
+                            delay(240)
+                        }
                         finish()
                         @Suppress("DEPRECATION")
                         overridePendingTransition(0, 0)
@@ -95,9 +125,21 @@ class FastPairPopupActivity : ComponentActivity() {
                 }
 
                 LaunchedEffect(popupStyle) {
-                    visible = true
-                    delay(if (popupStyle == PopupStyle.TOP_PILL) 2200L else 4000L)
-                    dismissPopup()
+                    if (isTopPill) {
+                        pillProgress.animateTo(
+                            targetValue = 1f,
+                            animationSpec = spring(
+                                dampingRatio = 0.74f,
+                                stiffness = 340f
+                            )
+                        )
+                        delay(2000L)
+                        dismissPopup()
+                    } else {
+                        visible = true
+                        delay(4000L)
+                        dismissPopup()
+                    }
                 }
 
                 LaunchedEffect(connectionState, isPreview) {
@@ -120,8 +162,6 @@ class FastPairPopupActivity : ComponentActivity() {
                     overridePendingTransition(0, 0)
                 }
 
-                val isTopPill = popupStyle == PopupStyle.TOP_PILL
-
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -134,32 +174,33 @@ class FastPairPopupActivity : ComponentActivity() {
                         },
                     contentAlignment = if (isTopPill) Alignment.TopCenter else Alignment.BottomCenter
                 ) {
-                    AnimatedVisibility(
-                        visible = visible,
-                        enter = slideInVertically(
-                            initialOffsetY = { if (isTopPill) -it else it },
-                            animationSpec = spring(
-                                dampingRatio = Spring.DampingRatioLowBouncy,
-                                stiffness = Spring.StiffnessMediumLow
-                            )
-                        ) + fadeIn(animationSpec = tween(200)),
-                        exit = slideOutVertically(
-                            targetOffsetY = { if (isTopPill) -it else it },
-                            animationSpec = tween(220, easing = FastOutSlowInEasing)
-                        ) + fadeOut(animationSpec = tween(180))
-                    ) {
-                        if (isTopPill) {
-                            TopPillPopup(
-                                title = title,
-                                leftLevel = batteryState.leftLevel ?: if (isPreview) 100 else null,
-                                rightLevel = batteryState.rightLevel ?: if (isPreview) 100 else null,
-                                caseLevel = batteryState.caseLevel ?: if (isPreview) 40 else null,
-                                leftCharging = batteryState.leftCharging,
-                                rightCharging = batteryState.rightCharging,
-                                caseCharging = batteryState.caseCharging,
-                                onClick = openApp
-                            )
-                        } else {
+                    if (isTopPill) {
+                        TopPillPopup(
+                            progress = pillProgress.value,
+                            title = title,
+                            leftLevel = batteryState.leftLevel ?: if (isPreview) 100 else null,
+                            rightLevel = batteryState.rightLevel ?: if (isPreview) 100 else null,
+                            caseLevel = batteryState.caseLevel ?: if (isPreview) 40 else null,
+                            leftCharging = batteryState.leftCharging,
+                            rightCharging = batteryState.rightCharging,
+                            caseCharging = batteryState.caseCharging,
+                            onClick = openApp
+                        )
+                    } else {
+                        AnimatedVisibility(
+                            visible = visible,
+                            enter = slideInVertically(
+                                initialOffsetY = { it },
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioLowBouncy,
+                                    stiffness = Spring.StiffnessMediumLow
+                                )
+                            ) + fadeIn(animationSpec = tween(200)),
+                            exit = slideOutVertically(
+                                targetOffsetY = { it },
+                                animationSpec = tween(220, easing = FastOutSlowInEasing)
+                            ) + fadeOut(animationSpec = tween(180))
+                        ) {
                             Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -230,6 +271,7 @@ class FastPairPopupActivity : ComponentActivity() {
 
 @Composable
 private fun TopPillPopup(
+    progress: Float,
     title: String,
     leftLevel: Int?,
     rightLevel: Int?,
@@ -243,21 +285,20 @@ private fun TopPillPopup(
     val pillContent = MaterialTheme.colorScheme.onSurface
     val badgeBg = pillContent
     val badgeText = pillBg
+    val borderColor = MaterialTheme.colorScheme.outlineVariant
 
-    Surface(
-        modifier = Modifier
-            .statusBarsPadding()
-            .padding(top = 10.dp, start = 24.dp, end = 24.dp)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onClick
-            ),
-        shape = RoundedCornerShape(24.dp),
-        color = pillBg,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)),
-        shadowElevation = 10.dp
-    ) {
+    val view = LocalView.current
+    val density = LocalDensity.current
+    val p = progress.coerceIn(0f, 1.15f)
+    val clampedP = progress.coerceIn(0f, 1f)
+
+    val cutoutRect = remember(view) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            view.rootWindowInsets?.displayCutout?.boundingRects?.firstOrNull()
+        } else null
+    }
+
+    val contentBlock: @Composable () -> Unit = {
         Column(
             modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally
@@ -329,6 +370,77 @@ private fun TopPillPopup(
                     }
                 }
             }
+        }
+    }
+
+    SubcomposeLayout(modifier = Modifier.fillMaxSize()) { constraints ->
+        val measurePlaceable = subcompose("measure", contentBlock).first()
+            .measure(Constraints(maxWidth = constraints.maxWidth - with(density) { 48.dp.roundToPx() }))
+
+        val targetW = measurePlaceable.width.toFloat()
+        val targetH = measurePlaceable.height.toFloat()
+
+        val fallbackSizePx = with(density) { 26.dp.toPx() }
+        val startW = cutoutRect?.width()?.toFloat()?.coerceAtLeast(fallbackSizePx) ?: fallbackSizePx
+        val startH = cutoutRect?.height()?.toFloat()?.coerceAtLeast(fallbackSizePx) ?: fallbackSizePx
+        val startCenterX = cutoutRect?.exactCenterX() ?: (constraints.maxWidth / 2f)
+        val startTopY = cutoutRect?.top?.toFloat() ?: with(density) { 12.dp.toPx() }
+        val cutoutBottomY = cutoutRect?.bottom?.toFloat() ?: (startTopY + startH)
+
+        val curW = lerp(startW, targetW, p).coerceAtLeast(1f)
+        val curH = lerp(startH, targetH, p).coerceAtLeast(1f)
+        val targetCenterX = constraints.maxWidth / 2f
+        val curCenterX = lerp(startCenterX, targetCenterX, clampedP)
+        val curX = (curCenterX - curW / 2f).roundToInt()
+
+        val targetTopY = cutoutBottomY + with(density) { 8.dp.toPx() }
+        val curY = lerp(startTopY, targetTopY, p).roundToInt()
+
+        val startCornerPx = minOf(startW, startH) / 2f
+        val targetCornerPx = with(density) { 24.dp.toPx() }
+        val curCornerDp = with(density) { lerp(startCornerPx, targetCornerPx, clampedP).toDp() }
+
+        val curBg = lerpColor(Color.Black, pillBg, (clampedP / 0.45f).coerceIn(0f, 1f))
+        val borderAlpha = ((clampedP - 0.35f) / 0.65f).coerceIn(0f, 1f) * 0.25f
+        val contentAlpha = ((clampedP - 0.30f) / 0.45f).coerceIn(0f, 1f)
+        val contentScale = lerp(0.55f, 1f, ((clampedP - 0.20f) / 0.80f).coerceIn(0f, 1f))
+        val outerAlpha = (clampedP / 0.12f).coerceIn(0f, 1f)
+
+        val pillPlaceable = subcompose("pill") {
+            Surface(
+                modifier = Modifier
+                    .graphicsLayer { alpha = outerAlpha }
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onClick
+                    ),
+                shape = RoundedCornerShape(curCornerDp),
+                color = curBg,
+                border = if (borderAlpha > 0.01f) {
+                    BorderStroke(1.dp, borderColor.copy(alpha = borderAlpha))
+                } else null,
+                shadowElevation = (10.dp * clampedP)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            alpha = contentAlpha
+                            scaleX = contentScale
+                            scaleY = contentScale
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    contentBlock()
+                }
+            }
+        }.first().measure(
+            Constraints.fixed(curW.roundToInt(), curH.roundToInt())
+        )
+
+        layout(constraints.maxWidth, constraints.maxHeight) {
+            pillPlaceable.place(curX, curY)
         }
     }
 }
