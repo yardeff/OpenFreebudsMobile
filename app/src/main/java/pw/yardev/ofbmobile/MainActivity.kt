@@ -744,61 +744,17 @@ fun DeviceDetailsScreen(
                     }
                 },
                 title = {
-                    Column(modifier = Modifier.padding(start = 6.dp)) {
-                        Text(
-                            text = deviceInfo.modelName.ifBlank { device.displayName },
-                            style = MaterialTheme.typography.titleLarge.copy(
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 20.sp,
-                                color = onSurfaceColor
-                            ),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                },
-                actions = {
-                    val (statusText, statusColor) = when (connectionState) {
-                        is ConnectionState.Connected -> Pair("Connected", Color(0xFF34A853))
-                        is ConnectionState.Connecting -> Pair("Connecting", MaterialTheme.colorScheme.primary)
-                        is ConnectionState.Disconnected -> Pair("Tap to connect", onSurfaceVariantColor)
-                        is ConnectionState.Error -> Pair("Tap to connect", onSurfaceVariantColor)
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = statusColor.copy(alpha = 0.14f),
-                        modifier = Modifier
-                            .padding(end = 12.dp)
-                            .clickable {
-                                if (!isConnected && connectionState !is ConnectionState.Connecting) {
-                                    onRequestPermission()
-                                    freeBudsManager.connect()
-                                }
-                            }
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(7.dp)
-                                    .clip(CircleShape)
-                                    .background(statusColor)
-                            )
-                            Text(
-                                text = statusText,
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = statusColor
-                                ),
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
-                    }
+                    Text(
+                        text = deviceInfo.modelName.ifBlank { device.displayName },
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 22.sp,
+                            color = onSurfaceColor
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = 6.dp)
+                    )
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = backgroundColor
@@ -815,46 +771,37 @@ fun DeviceDetailsScreen(
                 .padding(horizontal = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
-            // 1. Battery Gauges Card dynamically bound to hardware color and live percentages
-            Card(
+            // 1. Battery Gauges Row dynamically bound to hardware color and live percentages
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(32.dp),
-                colors = CardDefaults.cardColors(containerColor = surfaceContainer),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                horizontalArrangement = Arrangement.SpaceEvenly
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 18.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly
-                ) {
-                    StockPhotorealisticBatteryGauge(
-                        imageRes = deviceColor.leftRes,
-                        percentage = if (isConnected) batteryState.leftLevel else null,
-                        label = if (isConnected && batteryState.leftLevel != null) "Left: ${batteryState.leftLevel}%" else "Left: --%",
-                        isCharging = isConnected && batteryState.leftCharging,
-                        isCase = false
-                    )
-                    StockPhotorealisticBatteryGauge(
-                        imageRes = deviceColor.caseRes,
-                        percentage = if (isConnected) batteryState.caseLevel else null,
-                        label = if (isConnected && batteryState.caseLevel != null) "Case: ${batteryState.caseLevel}%" else "Case: --%",
-                        isCharging = isConnected && batteryState.caseCharging,
-                        isCase = true
-                    )
-                    StockPhotorealisticBatteryGauge(
-                        imageRes = deviceColor.rightRes,
-                        percentage = if (isConnected) batteryState.rightLevel else null,
-                        label = if (isConnected && batteryState.rightLevel != null) "Right: ${batteryState.rightLevel}%" else "Right: --%",
-                        isCharging = isConnected && batteryState.rightCharging,
-                        isCase = false
-                    )
-                }
+                StockPhotorealisticBatteryGauge(
+                    imageRes = deviceColor.leftRes,
+                    percentage = if (isConnected) batteryState.leftLevel else null,
+                    label = if (isConnected && batteryState.leftLevel != null) "Left: ${batteryState.leftLevel}%" else "Left: --%",
+                    isCharging = isConnected && batteryState.leftCharging,
+                    isCase = false
+                )
+                StockPhotorealisticBatteryGauge(
+                    imageRes = deviceColor.caseRes,
+                    percentage = if (isConnected) batteryState.caseLevel else null,
+                    label = if (isConnected && batteryState.caseLevel != null) "Case: ${batteryState.caseLevel}%" else "Case: --%",
+                    isCharging = isConnected && batteryState.caseCharging,
+                    isCase = true
+                )
+                StockPhotorealisticBatteryGauge(
+                    imageRes = deviceColor.rightRes,
+                    percentage = if (isConnected) batteryState.rightLevel else null,
+                    label = if (isConnected && batteryState.rightLevel != null) "Right: ${batteryState.rightLevel}%" else "Right: --%",
+                    isCharging = isConnected && batteryState.rightCharging,
+                    isCase = false
+                )
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(22.dp))
 
             // 2. Unified Active Noise Control Card (Modes + Animated Depth Selector)
             Card(
