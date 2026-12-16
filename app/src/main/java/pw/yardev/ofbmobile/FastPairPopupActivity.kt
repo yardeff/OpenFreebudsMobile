@@ -333,13 +333,12 @@ private fun TopPillPopup(
             val clampedP = rawP.coerceIn(0f, 1f)
             if (clampedP <= 0.005f || pillSize == IntSize.Zero) return@Canvas
 
-            val fallbackCamSize = with(density) { 26.dp.toPx() }
-            val camW = cutoutRect?.width()?.toFloat()?.coerceAtLeast(fallbackCamSize) ?: fallbackCamSize
-            val camH = cutoutRect?.height()?.toFloat()?.coerceAtLeast(fallbackCamSize) ?: fallbackCamSize
-            val rCam = minOf(camW, camH) / 2f * 0.94f
+            val fallbackCamSize = with(density) { 19.dp.toPx() }
+            val camW = cutoutRect?.width()?.toFloat() ?: fallbackCamSize
+            val rCam = (camW / 2f) * 0.92f
             val cx = cutoutRect?.exactCenterX() ?: (size.width / 2f)
-            val cyCam = cutoutRect?.exactCenterY() ?: with(density) { 24.dp.toPx() }
-            val cutoutBottom = cutoutRect?.bottom?.toFloat() ?: (cyCam + rCam)
+            val cutoutBottom = cutoutRect?.bottom?.toFloat() ?: with(density) { 34.dp.toPx() }
+            val cyCam = cutoutBottom - (camW / 2f)
 
             val targetW = pillSize.width.toFloat()
             val targetH = pillSize.height.toFloat()
