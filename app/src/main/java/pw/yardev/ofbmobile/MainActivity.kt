@@ -511,6 +511,8 @@ fun AppSettingsBottomSheet(
     val lifecycleOwner = LocalLifecycleOwner.current
     val fastPairPopupEnabled by freeBudsManager.fastPairPopupEnabled.collectAsState()
     val popupStyle by freeBudsManager.popupStyle.collectAsState()
+    val bottomDurationSec by freeBudsManager.bottomCardDurationSec.collectAsState()
+    val pillDurationSec by freeBudsManager.topPillDurationSec.collectAsState()
     var canOverlay by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
 
     DisposableEffect(lifecycleOwner) {
@@ -657,8 +659,10 @@ fun AppSettingsBottomSheet(
                                             )
                                         )
                                         Spacer(modifier = Modifier.height(2.dp))
+                                        val styleSec = if (style == PopupStyle.TOP_PILL) pillDurationSec else bottomDurationSec
+                                        val styleSecLabel = if (styleSec % 1f == 0f) "${styleSec.toInt()}s" else "${styleSec}s"
                                         Text(
-                                            text = style.description,
+                                            text = "${style.description} • $styleSecLabel",
                                             style = MaterialTheme.typography.bodySmall.copy(
                                                 color = if (selected) {
                                                     MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
@@ -672,7 +676,48 @@ fun AppSettingsBottomSheet(
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(14.dp))
+                        Spacer(modifier = Modifier.height(16.dp))
+
+                        val activeDuration = if (popupStyle == PopupStyle.TOP_PILL) pillDurationSec else bottomDurationSec
+                        val durationLabel = if (activeDuration % 1f == 0f) "${activeDuration.toInt()}.0 s" else "$activeDuration s"
+                        val isSliderEnabled = fastPairPopupEnabled && canOverlay
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Auto-hide (${popupStyle.label})",
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            )
+                            Text(
+                                text = durationLabel,
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            )
+                        }
+
+                        Slider(
+                            value = activeDuration,
+                            onValueChange = { value ->
+                                if (popupStyle == PopupStyle.TOP_PILL) {
+                                    freeBudsManager.setTopPillDurationSec(value)
+                                } else {
+                                    freeBudsManager.setBottomCardDurationSec(value)
+                                }
+                            },
+                            valueRange = 1f..10f,
+                            steps = 17,
+                            enabled = isSliderEnabled
+                        )
+
+                        Spacer(modifier = Modifier.height(8.dp))
 
                         FilledTonalButton(
                             onClick = {

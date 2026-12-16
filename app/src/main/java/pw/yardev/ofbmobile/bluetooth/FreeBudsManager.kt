@@ -24,8 +24,8 @@ import java.io.OutputStream
 import java.util.UUID
 
 enum class PopupStyle(val key: String, val label: String, val description: String) {
-    BOTTOM_CARD("bottom_card", "Bottom card", "Fast Pair sheet • 4s"),
-    TOP_PILL("top_pill", "Top pill", "Top banner • 2s")
+    BOTTOM_CARD("bottom_card", "Bottom card", "Fast Pair sheet"),
+    TOP_PILL("top_pill", "Top pill", "Top banner")
 }
 
 class FreeBudsManager(private val context: Context) {
@@ -89,6 +89,16 @@ class FreeBudsManager(private val context: Context) {
     )
     val popupStyle: StateFlow<PopupStyle> = _popupStyle.asStateFlow()
 
+    private val _bottomCardDurationSec = MutableStateFlow(
+        prefs.getFloat("popup_duration_bottom_sec", 4.0f).coerceIn(1.0f, 10.0f)
+    )
+    val bottomCardDurationSec: StateFlow<Float> = _bottomCardDurationSec.asStateFlow()
+
+    private val _topPillDurationSec = MutableStateFlow(
+        prefs.getFloat("popup_duration_pill_sec", 2.0f).coerceIn(1.0f, 10.0f)
+    )
+    val topPillDurationSec: StateFlow<Float> = _topPillDurationSec.asStateFlow()
+
     var isMainAppForeground: Boolean = false
     private var hasShownPopupForSession: Boolean = false
 
@@ -100,6 +110,18 @@ class FreeBudsManager(private val context: Context) {
     fun setPopupStyle(style: PopupStyle) {
         _popupStyle.value = style
         prefs.edit().putString("popup_style", style.key).apply()
+    }
+
+    fun setBottomCardDurationSec(seconds: Float) {
+        val clamped = (kotlin.math.round(seconds * 2f) / 2f).coerceIn(1.0f, 10.0f)
+        _bottomCardDurationSec.value = clamped
+        prefs.edit().putFloat("popup_duration_bottom_sec", clamped).apply()
+    }
+
+    fun setTopPillDurationSec(seconds: Float) {
+        val clamped = (kotlin.math.round(seconds * 2f) / 2f).coerceIn(1.0f, 10.0f)
+        _topPillDurationSec.value = clamped
+        prefs.edit().putFloat("popup_duration_pill_sec", clamped).apply()
     }
 
     private var activeSocket: BluetoothSocket? = null

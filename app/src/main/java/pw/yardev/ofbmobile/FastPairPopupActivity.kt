@@ -98,6 +98,8 @@ class FastPairPopupActivity : ComponentActivity() {
                 val deviceColor by manager.deviceColor.collectAsState()
                 val deviceInfo by manager.deviceInfo.collectAsState()
                 val popupStyle by manager.popupStyle.collectAsState()
+                val bottomDurationSec by manager.bottomCardDurationSec.collectAsState()
+                val pillDurationSec by manager.topPillDurationSec.collectAsState()
 
                 var visible by remember { mutableStateOf(false) }
                 var isDismissing by remember { mutableStateOf(false) }
@@ -124,7 +126,7 @@ class FastPairPopupActivity : ComponentActivity() {
                     }
                 }
 
-                LaunchedEffect(popupStyle) {
+                LaunchedEffect(popupStyle, bottomDurationSec, pillDurationSec) {
                     if (isTopPill) {
                         pillProgress.animateTo(
                             targetValue = 1f,
@@ -133,11 +135,11 @@ class FastPairPopupActivity : ComponentActivity() {
                                 stiffness = 340f
                             )
                         )
-                        delay(2000L)
+                        delay((pillDurationSec * 1000L).toLong())
                         dismissPopup()
                     } else {
                         visible = true
-                        delay(4000L)
+                        delay((bottomDurationSec * 1000L).toLong())
                         dismissPopup()
                     }
                 }
