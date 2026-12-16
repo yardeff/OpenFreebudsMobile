@@ -374,17 +374,16 @@ private fun TopPillPopup(
                 endY = curTop + curH
             )
 
-            // Continuous liquid neck from camera center (cyCam) to droplet center (curCy)
-            // Active for p in 0.01..0.68 -> guaranteed zero gap because endpoints are at both centers!
-            val neckLife = ((clampedP - 0.01f) / 0.67f).coerceIn(0f, 1f)
-            if (clampedP in 0.01f..0.68f && curCy > cyCam + 1f) {
-                val pinch = 1f - smoothstep((neckLife - 0.45f) / 0.55f)
-                val topAnchorX = rCam * 0.90f * (0.4f + 0.6f * pinch)
-                val botAnchorX = minOf(curW * 0.42f, with(density) { 18.dp.toPx() }) * (0.35f + 0.65f * pinch)
+            // Continuous thick liquid bridge from camera center (cyCam) to pill center (curCy)
+            val neckLife = ((clampedP - 0.01f) / 0.75f).coerceIn(0f, 1f)
+            if (clampedP in 0.01f..0.76f && curCy > cyCam + 1f) {
+                val pinch = 1f - smoothstep((neckLife - 0.55f) / 0.45f)
+                val topAnchorX = rCam * 0.92f
+                val botAnchorX = maxOf(rCam * 0.92f, curW * 0.36f)
                 val midY = (cyCam + curCy) / 2f
-                val waistHalfW = lerp(rCam * 0.80f, 0.5f, smoothstep(neckLife)) * pinch
+                val waistHalfW = lerp(rCam * 0.85f, curW * 0.16f, smoothstep(neckLife))
 
-                if (waistHalfW > 0.5f) {
+                if (pinch > 0.01f) {
                     val neckPath = Path().apply {
                         moveTo(cx - topAnchorX, cyCam)
                         cubicTo(
@@ -410,13 +409,14 @@ private fun TopPillPopup(
                         )
                         close()
                     }
-                    drawPath(path = neckPath, brush = liquidBrush)
+                    drawPath(path = neckPath, brush = liquidBrush, alpha = pinch)
 
-                    val camCircleRadius = rCam * (0.35f + 0.65f * pinch)
+                    val camCircleRadius = rCam * (0.4f + 0.6f * pinch)
                     drawCircle(
                         color = Color.Black,
                         radius = camCircleRadius,
-                        center = Offset(cx, cyCam)
+                        center = Offset(cx, cyCam),
+                        alpha = pinch
                     )
                 }
             }
