@@ -39,20 +39,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp as lerpColor
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
-import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import pw.yardev.ofbmobile.bluetooth.ConnectionState
@@ -114,7 +110,7 @@ class FastPairPopupActivity : ComponentActivity() {
                         if (isTopPill) {
                             pillProgress.animateTo(
                                 targetValue = 0f,
-                                animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing)
+                                animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing)
                             )
                         } else {
                             visible = false
@@ -131,8 +127,8 @@ class FastPairPopupActivity : ComponentActivity() {
                         pillProgress.animateTo(
                             targetValue = 1f,
                             animationSpec = spring(
-                                dampingRatio = 0.74f,
-                                stiffness = 340f
+                                dampingRatio = 0.82f,
+                                stiffness = 420f
                             )
                         )
                         delay((pillDurationSec * 1000L).toLong())
@@ -288,21 +284,39 @@ private fun TopPillPopup(
     val badgeBg = pillContent
     val badgeText = pillBg
     val borderColor = MaterialTheme.colorScheme.outlineVariant
-
-    val view = LocalView.current
     val density = LocalDensity.current
-    val p = progress.coerceIn(0f, 1.15f)
+
+    val p = progress.coerceIn(0f, 1.08f)
     val clampedP = progress.coerceIn(0f, 1f)
+    val outerAlpha = (clampedP / 0.22f).coerceIn(0f, 1f)
+    val contentAlpha = ((clampedP - 0.42f) / 0.40f).coerceIn(0f, 1f)
+    val startOffsetPx = with(density) { -28.dp.toPx() }
 
-    val cutoutRect = remember(view) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            view.rootWindowInsets?.displayCutout?.boundingRects?.firstOrNull()
-        } else null
-    }
-
-    val contentBlock: @Composable () -> Unit = {
+    Surface(
+        modifier = Modifier
+            .statusBarsPadding()
+            .padding(top = 8.dp, start = 24.dp, end = 24.dp)
+            .graphicsLayer {
+                transformOrigin = TransformOrigin(0.5f, 0f)
+                scaleX = lerp(0.16f, 1f, p)
+                scaleY = lerp(0.22f, 1f, p)
+                translationY = lerp(startOffsetPx, 0f, p)
+                alpha = outerAlpha
+            }
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick
+            ),
+        shape = RoundedCornerShape(24.dp),
+        color = pillBg,
+        border = BorderStroke(1.dp, borderColor.copy(alpha = 0.25f * clampedP)),
+        shadowElevation = if (clampedP > 0.35f) 10.dp * clampedP else 0.dp
+    ) {
         Column(
-            modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp),
+            modifier = Modifier
+                .padding(horizontal = 22.dp, vertical = 12.dp)
+                .graphicsLayer { alpha = contentAlpha },
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
@@ -372,77 +386,6 @@ private fun TopPillPopup(
                     }
                 }
             }
-        }
-    }
-
-    SubcomposeLayout(modifier = Modifier.fillMaxSize()) { constraints ->
-        val measurePlaceable = subcompose("measure", contentBlock).first()
-            .measure(Constraints(maxWidth = constraints.maxWidth - with(density) { 48.dp.roundToPx() }))
-
-        val targetW = measurePlaceable.width.toFloat()
-        val targetH = measurePlaceable.height.toFloat()
-
-        val fallbackSizePx = with(density) { 26.dp.toPx() }
-        val startW = cutoutRect?.width()?.toFloat()?.coerceAtLeast(fallbackSizePx) ?: fallbackSizePx
-        val startH = cutoutRect?.height()?.toFloat()?.coerceAtLeast(fallbackSizePx) ?: fallbackSizePx
-        val startCenterX = cutoutRect?.exactCenterX() ?: (constraints.maxWidth / 2f)
-        val startTopY = cutoutRect?.top?.toFloat() ?: with(density) { 12.dp.toPx() }
-        val cutoutBottomY = cutoutRect?.bottom?.toFloat() ?: (startTopY + startH)
-
-        val curW = lerp(startW, targetW, p).coerceAtLeast(1f)
-        val curH = lerp(startH, targetH, p).coerceAtLeast(1f)
-        val targetCenterX = constraints.maxWidth / 2f
-        val curCenterX = lerp(startCenterX, targetCenterX, clampedP)
-        val curX = (curCenterX - curW / 2f).roundToInt()
-
-        val targetTopY = cutoutBottomY + with(density) { 8.dp.toPx() }
-        val curY = lerp(startTopY, targetTopY, p).roundToInt()
-
-        val startCornerPx = minOf(startW, startH) / 2f
-        val targetCornerPx = with(density) { 24.dp.toPx() }
-        val curCornerDp = with(density) { lerp(startCornerPx, targetCornerPx, clampedP).toDp() }
-
-        val curBg = lerpColor(Color.Black, pillBg, (clampedP / 0.45f).coerceIn(0f, 1f))
-        val borderAlpha = ((clampedP - 0.35f) / 0.65f).coerceIn(0f, 1f) * 0.25f
-        val contentAlpha = ((clampedP - 0.30f) / 0.45f).coerceIn(0f, 1f)
-        val contentScale = lerp(0.55f, 1f, ((clampedP - 0.20f) / 0.80f).coerceIn(0f, 1f))
-        val outerAlpha = (clampedP / 0.12f).coerceIn(0f, 1f)
-
-        val pillPlaceable = subcompose("pill") {
-            Surface(
-                modifier = Modifier
-                    .graphicsLayer { alpha = outerAlpha }
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = onClick
-                    ),
-                shape = RoundedCornerShape(curCornerDp),
-                color = curBg,
-                border = if (borderAlpha > 0.01f) {
-                    BorderStroke(1.dp, borderColor.copy(alpha = borderAlpha))
-                } else null,
-                shadowElevation = (10.dp * clampedP)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            alpha = contentAlpha
-                            scaleX = contentScale
-                            scaleY = contentScale
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    contentBlock()
-                }
-            }
-        }.first().measure(
-            Constraints.fixed(curW.roundToInt(), curH.roundToInt())
-        )
-
-        layout(constraints.maxWidth, constraints.maxHeight) {
-            pillPlaceable.place(curX, curY)
         }
     }
 }
