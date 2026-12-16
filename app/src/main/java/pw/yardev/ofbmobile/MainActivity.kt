@@ -3146,21 +3146,21 @@ fun BatteryHeroShowcase(
                 .padding(horizontal = 14.dp, vertical = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Visual Stage: Large Case in center + Floating Earbuds cleanly on the sides
+            // Visual Stage: Large Case in center + Symmetrical Floating Earbuds on sides
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(184.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceEvenly
+                    .height(180.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                // Left floating earbud
+                // Left floating earbud (identical weight to right)
                 Image(
                     painter = painterResource(id = leftRes),
                     contentDescription = "Left Earbud",
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
-                        .size(86.dp)
+                        .weight(1f)
+                        .height(86.dp)
                         .graphicsLayer {
                             translationY = leftFloatY.dp.toPx()
                             rotationZ = -8f
@@ -3172,16 +3172,19 @@ fun BatteryHeroShowcase(
                     painter = painterResource(id = caseRes),
                     contentDescription = "Charging Case",
                     contentScale = ContentScale.Fit,
-                    modifier = Modifier.size(148.dp)
+                    modifier = Modifier
+                        .weight(1.75f)
+                        .height(152.dp)
                 )
 
-                // Right floating earbud
+                // Right floating earbud (identical weight to left)
                 Image(
                     painter = painterResource(id = rightRes),
                     contentDescription = "Right Earbud",
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
-                        .size(86.dp)
+                        .weight(1f)
+                        .height(86.dp)
                         .graphicsLayer {
                             translationY = rightFloatY.dp.toPx()
                             rotationZ = 8f
