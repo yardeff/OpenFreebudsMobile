@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -428,50 +429,29 @@ fun HomeScreen(
     }
 
     if (showSupportedSheet) {
-        SupportedDevicesBottomSheet(
+        AboutAppBottomSheet(
             onDismiss = { showSupportedSheet = false }
         )
     }
 }
 
-private data class SupportedBudModel(
-    val name: String,
-    val details: String,
-    val imageRes: Int,
-    val status: String
-)
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SupportedDevicesBottomSheet(
+fun AboutAppBottomSheet(
     onDismiss: () -> Unit
 ) {
-    val isDark = isSystemInDarkTheme()
-    val primaryColor = MaterialTheme.colorScheme.primary
+    val uriHandler = LocalUriHandler.current
     val surfaceContainer = MaterialTheme.colorScheme.surfaceContainer
     val onSurfaceColor = MaterialTheme.colorScheme.onSurface
     val onSurfaceVariantColor = MaterialTheme.colorScheme.onSurfaceVariant
 
-    val supportedModels = remember {
+    val compatibleDevices = remember {
         listOf(
-            SupportedBudModel(
-                name = "HUAWEI FreeBuds 5i",
-                details = "Full support • ANC depth, Multipoint, Gestures, EQ, LDAC, Low-latency",
-                imageRes = R.drawable.freebuds_5i_blue_case,
-                status = "Verified"
-            ),
-            SupportedBudModel(
-                name = "HUAWEI FreeBuds 4i",
-                details = "ANC, In-ear detection, Double-tap & Touch-and-hold",
-                imageRes = R.drawable.gs_tws_buds_vd_theme_48,
-                status = "Supported"
-            ),
-            SupportedBudModel(
-                name = "HUAWEI FreeBuds 6i",
-                details = "ANC depth, Multipoint, Gestures, EQ presets, Low-latency",
-                imageRes = R.drawable.gs_tws_buds_vd_theme_48,
-                status = "Supported"
-            )
+            "HONOR Earbuds 2",
+            "HONOR Earbuds 2 Lite",
+            "HUAWEI FreeBuds 4i",
+            "HUAWEI FreeBuds 5i",
+            "HUAWEI FreeBuds 6i"
         )
     }
 
@@ -492,118 +472,77 @@ fun SupportedDevicesBottomSheet(
                 .padding(horizontal = 24.dp)
                 .padding(bottom = 36.dp)
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 18.dp),
-                verticalAlignment = Alignment.CenterVertically
+            Text(
+                text = "OpenFreebuds Mobile 1.0",
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 22.sp,
+                    color = onSurfaceColor
+                )
+            )
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            Text(
+                text = "Companion app for HUAWEI FreeBuds series. Free and open-source.",
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontSize = 14.sp,
+                    color = onSurfaceColor
+                )
+            )
+
+            Spacer(modifier = Modifier.height(4.dp))
+
+            Text(
+                text = "by yardev • Based on OpenFreebuds by melianmiko",
+                style = MaterialTheme.typography.bodySmall.copy(
+                    fontSize = 13.sp,
+                    color = onSurfaceVariantColor
+                )
+            )
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            FilledTonalButton(
+                onClick = {
+                    uriHandler.openUri("https://github.com/yardeff/OpenFreebudsMobile")
+                },
+                shape = RoundedCornerShape(14.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isDark) 0.5f else 0.7f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.gs_info_vd_theme_24),
-                        contentDescription = null,
-                        tint = primaryColor,
-                        modifier = Modifier.size(24.dp)
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(16.dp))
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Supported earbuds",
-                        style = MaterialTheme.typography.titleLarge.copy(
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 20.sp,
-                            color = onSurfaceColor
-                        )
-                    )
-                    Text(
-                        text = "Currently supported i-Series models",
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            fontSize = 12.sp,
-                            color = onSurfaceVariantColor
-                        ),
-                        modifier = Modifier.padding(top = 2.dp)
-                    )
-                }
+                Text("Source code", fontSize = 13.sp)
             }
 
-            Column(
+            Spacer(modifier = Modifier.height(18.dp))
+
+            Text(
+                text = "Compatible devices",
+                style = MaterialTheme.typography.titleSmall.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 13.sp,
+                    color = onSurfaceVariantColor
+                ),
+                modifier = Modifier.padding(bottom = 8.dp)
+            )
+
+            Surface(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                shape = RoundedCornerShape(20.dp),
+                color = surfaceContainer
             ) {
-                supportedModels.forEach { model ->
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(22.dp),
-                        color = surfaceContainer,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f))
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Image(
-                                painter = painterResource(id = model.imageRes),
-                                contentDescription = model.name,
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier.size(54.dp)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    compatibleDevices.forEach { name ->
+                        Text(
+                            text = name,
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontSize = 14.sp,
+                                color = onSurfaceColor
                             )
-
-                            Spacer(modifier = Modifier.width(14.dp))
-
-                            Column(modifier = Modifier.weight(1f)) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Text(
-                                        text = model.name,
-                                        style = MaterialTheme.typography.bodyMedium.copy(
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 15.sp,
-                                            color = onSurfaceColor
-                                        )
-                                    )
-                                    Surface(
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = if (model.status == "Verified") {
-                                            Color(0xFF34A853).copy(alpha = 0.16f)
-                                        } else {
-                                            primaryColor.copy(alpha = 0.14f)
-                                        }
-                                    ) {
-                                        Text(
-                                            text = model.status,
-                                            style = MaterialTheme.typography.labelSmall.copy(
-                                                fontWeight = FontWeight.SemiBold,
-                                                fontSize = 10.sp,
-                                                color = if (model.status == "Verified") Color(0xFF34A853) else primaryColor
-                                            ),
-                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                                        )
-                                    }
-                                }
-                                Text(
-                                    text = model.details,
-                                    style = MaterialTheme.typography.bodySmall.copy(
-                                        fontSize = 12.sp,
-                                        lineHeight = 16.sp,
-                                        color = onSurfaceVariantColor
-                                    ),
-                                    modifier = Modifier.padding(top = 3.dp)
-                                )
-                            }
-                        }
+                        )
                     }
                 }
             }
@@ -741,6 +680,8 @@ fun DeviceDetailsScreen(
     val autoPauseEnabled by freeBudsManager.autoPauseState.collectAsState()
     val lowLatencyEnabled by freeBudsManager.lowLatencyState.collectAsState()
     val soundState by freeBudsManager.soundState.collectAsState()
+    val voiceLanguageOptions by freeBudsManager.voiceLanguageOptions.collectAsState()
+    var showVoiceLanguageSheet by remember { mutableStateOf(false) }
 
     val isConnected = connectionState is ConnectionState.Connected
 
@@ -1226,10 +1167,124 @@ fun DeviceDetailsScreen(
                             )
                         }
                     )
+
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    )
+
+                    StockMoreControlRow(
+                        drawableRes = R.drawable.gs_translate_vd_theme_24,
+                        title = "Voice prompt language",
+                        subtitle = "Current language cannot be read from earbuds",
+                        onClick = { showVoiceLanguageSheet = true },
+                        trailing = {
+                            Icon(
+                                painter = painterResource(id = R.drawable.gs_chevron_right_vd_theme_24),
+                                contentDescription = null,
+                                tint = onSurfaceVariantColor,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    )
                 }
             }
 
             Spacer(modifier = Modifier.height(48.dp))
+        }
+    }
+
+    if (showVoiceLanguageSheet) {
+        val langLabels = mapOf(
+            "en-GB" to "English (British)",
+            "en-US" to "English (US)",
+            "zh-CN" to "Chinese"
+        )
+        ModalBottomSheet(
+            onDismissRequest = { showVoiceLanguageSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+            dragHandle = {
+                BottomSheetDefaults.DragHandle(
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                )
+            }
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp)
+                    .padding(bottom = 36.dp)
+            ) {
+                Text(
+                    text = "Voice prompt language",
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 20.sp,
+                        color = onSurfaceColor
+                    )
+                )
+                Text(
+                    text = "Current language cannot be read from earbuds (write-only). Tap a language to apply it.",
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
+                        color = onSurfaceVariantColor
+                    ),
+                    modifier = Modifier.padding(top = 4.dp, bottom = 16.dp)
+                )
+
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    voiceLanguageOptions.forEach { locale ->
+                        val label = langLabels[locale] ?: locale
+                        Surface(
+                            onClick = {
+                                freeBudsManager.setVoiceLanguage(locale)
+                                showVoiceLanguageSheet = false
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(20.dp),
+                            color = surfaceContainer
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 18.dp, vertical = 16.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.gs_translate_vd_theme_24),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                                Spacer(modifier = Modifier.width(14.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 15.sp,
+                                            color = onSurfaceColor
+                                        )
+                                    )
+                                    Text(
+                                        text = locale,
+                                        style = MaterialTheme.typography.bodySmall.copy(
+                                            fontSize = 12.sp,
+                                            color = onSurfaceVariantColor
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -1407,6 +1462,7 @@ fun MultipointScreen(
                                     onDisconnect = { freeBudsManager.disconnectDualConnectDevice(dev.mac) },
                                     onConnect = { freeBudsManager.connectDualConnectDevice(dev.mac) },
                                     onSetPreferred = { freeBudsManager.setPreferredDualConnectDevice(dev.mac) },
+                                    onToggleAutoConnect = { enabled -> freeBudsManager.setAutoConnectDualConnectDevice(dev.mac, enabled) },
                                     onUnpair = { freeBudsManager.unpairDualConnectDevice(dev.mac) }
                                 )
                             }
@@ -1459,6 +1515,7 @@ fun MultipointScreen(
                                     onDisconnect = { freeBudsManager.disconnectDualConnectDevice(dev.mac) },
                                     onConnect = { freeBudsManager.connectDualConnectDevice(dev.mac) },
                                     onSetPreferred = { freeBudsManager.setPreferredDualConnectDevice(dev.mac) },
+                                    onToggleAutoConnect = { enabled -> freeBudsManager.setAutoConnectDualConnectDevice(dev.mac, enabled) },
                                     onUnpair = { freeBudsManager.unpairDualConnectDevice(dev.mac) }
                                 )
                             }
@@ -1513,6 +1570,7 @@ fun DualConnectDeviceRow(
     onDisconnect: () -> Unit,
     onConnect: () -> Unit,
     onSetPreferred: () -> Unit,
+    onToggleAutoConnect: (Boolean) -> Unit,
     onUnpair: () -> Unit
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
@@ -1614,6 +1672,17 @@ fun DualConnectDeviceRow(
                             }
                         )
                     }
+                    if (device.autoConnect != null) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(if (device.autoConnect) "Disable auto-connect" else "Enable auto-connect")
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onToggleAutoConnect(!device.autoConnect)
+                            }
+                        )
+                    }
                     if (isConnected) {
                         DropdownMenuItem(
                             text = { Text("Disconnect") },
@@ -1634,7 +1703,7 @@ fun DualConnectDeviceRow(
             }
         }
 
-        if (device.isPlaying || device.isPreferred) {
+        if (device.isPlaying || device.isPreferred || device.autoConnect == true) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1699,6 +1768,25 @@ fun DualConnectDeviceRow(
                                 softWrap = false
                             )
                         }
+                    }
+                }
+
+                if (device.autoConnect == true) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        shape = RoundedCornerShape(6.dp)
+                    ) {
+                        Text(
+                            text = "Auto-connect",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                            ),
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
                     }
                 }
             }

@@ -63,6 +63,9 @@ class FreeBudsManager(private val context: Context) {
     private val _soundState = MutableStateFlow(SoundState())
     val soundState: StateFlow<SoundState> = _soundState.asStateFlow()
 
+    private val _voiceLanguageOptions = MutableStateFlow(listOf("en-GB", "zh-CN"))
+    val voiceLanguageOptions: StateFlow<List<String>> = _voiceLanguageOptions.asStateFlow()
+
     private val pendingDualConnectDevices = mutableMapOf<Int, DualConnectDevice>()
     private var dualConnectExpectedCount = 0
 
@@ -271,6 +274,7 @@ class FreeBudsManager(private val context: Context) {
             queryLowLatency()
             queryGestures()
             querySoundSettings()
+            queryVoiceLanguage()
 
             // Start background polling to keep battery state live
             startPolling()
@@ -651,6 +655,33 @@ class FreeBudsManager(private val context: Context) {
         execDualConnectCommand(cmdId = 3, macHex = macHex)
     }
 
+    fun setAutoConnectDualConnectDevice(macHex: String, enabled: Boolean) {
+        execDualConnectCommand(cmdId = if (enabled) 4 else 5, macHex = macHex)
+    }
+
+    fun queryVoiceLanguage() {
+        sendReadRequest(HuaweiSppProtocol.CMD_VOICE_LANGUAGE_READ, listOf(1, 2))
+    }
+
+    fun setVoiceLanguage(locale: String) {
+        coroutineScope.launch {
+            try {
+                val pkg = HuaweiSppProtocol.buildPackage(
+                    HuaweiSppProtocol.CMD_VOICE_LANGUAGE_WRITE,
+                    listOf(
+                        Pair(1, locale.toByteArray(Charsets.UTF_8)),
+                        Pair(2, byteArrayOf(1))
+                    )
+                )
+                outputStream?.write(pkg)
+                outputStream?.flush()
+                Log.d(TAG, "TX VoiceLanguage write: $locale")
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to set voice language: ${e.message}")
+            }
+        }
+    }
+
     fun setPreferredDualConnectDevice(macHex: String) {
         coroutineScope.launch {
             try {
@@ -861,6 +892,19 @@ class FreeBudsManager(private val context: Context) {
                     val prefId = p[0].toInt()
                     _soundState.update { it.copy(qualityPreference = SoundQualityPreference.fromId(prefId)) }
                     Log.d(TAG, "Parsed Sound Quality Preference: $prefId (${_soundState.value.qualityPreference.title})")
+                }
+            }
+            pkg.commandId.contentEquals(HuaweiSppProtocol.CMD_VOICE_LANGUAGE_READ) -> {
+                val p3 = pkg.parameters[3]
+                if (p3 != null && p3.size > 1) {
+                    val locales = String(p3, Charsets.UTF_8)
+                        .split(",")
+                        .map { it.trim() }
+                        .filter { it.isNotEmpty() }
+                    if (locales.isNotEmpty()) {
+                        _voiceLanguageOptions.value = locales
+                        Log.d(TAG, "Parsed VoiceLanguage options: $locales")
+                    }
                 }
             }
         }

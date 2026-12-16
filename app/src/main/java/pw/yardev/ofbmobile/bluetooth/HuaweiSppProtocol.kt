@@ -35,6 +35,8 @@ object HuaweiSppProtocol {
     val CMD_EQ_READ = byteArrayOf(0x2B.toByte(), 0x4A.toByte())
     val CMD_SOUND_QUALITY_WRITE = byteArrayOf(0x2B.toByte(), 0xA2.toByte())
     val CMD_SOUND_QUALITY_READ = byteArrayOf(0x2B.toByte(), 0xA3.toByte())
+    val CMD_VOICE_LANGUAGE_WRITE = byteArrayOf(0x0C, 0x01)
+    val CMD_VOICE_LANGUAGE_READ = byteArrayOf(0x0C, 0x02)
 
     /**
      * Compute CRC16 XMODEM (poly 0x1021, init 0x0000)
