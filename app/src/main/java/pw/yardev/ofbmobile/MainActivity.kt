@@ -3129,12 +3129,12 @@ fun BatteryHeroShowcase(
             modifier = Modifier
                 .fillMaxWidth()
                 .drawBehind {
-                    val center = Offset(size.width / 2f, size.height * 0.40f)
-                    val radius = size.width * 0.55f
+                    val center = Offset(size.width / 2f, size.height * 0.42f)
+                    val radius = size.width * 0.65f
                     drawCircle(
                         brush = Brush.radialGradient(
-                            0.0f to primaryColor.copy(alpha = 0.14f),
-                            0.6f to primaryColor.copy(alpha = 0.05f),
+                            0.0f to primaryColor.copy(alpha = 0.18f),
+                            0.55f to primaryColor.copy(alpha = 0.06f),
                             1.0f to Color.Transparent,
                             center = center,
                             radius = radius
@@ -3143,22 +3143,22 @@ fun BatteryHeroShowcase(
                         center = center
                     )
                 }
-                .padding(horizontal = 16.dp, vertical = 18.dp),
+                .padding(horizontal = 14.dp, vertical = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Visual Stage: Huge Case in center + Floating Earbuds on sides
+            // Visual Stage: Giant Case in center + Large Floating Earbuds on sides
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(172.dp),
+                    .height(236.dp),
                 contentAlignment = Alignment.Center
             ) {
-                // Huge Case
+                // Giant Case
                 Image(
                     painter = painterResource(id = caseRes),
                     contentDescription = "Charging Case",
                     contentScale = ContentScale.Fit,
-                    modifier = Modifier.size(144.dp)
+                    modifier = Modifier.size(204.dp)
                 )
 
                 // Left floating earbud
@@ -3168,11 +3168,11 @@ fun BatteryHeroShowcase(
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
                         .align(Alignment.CenterStart)
-                        .padding(start = 12.dp)
-                        .size(82.dp)
+                        .padding(start = 2.dp)
+                        .size(116.dp)
                         .graphicsLayer {
                             translationY = leftFloatY.dp.toPx()
-                            rotationZ = -8f
+                            rotationZ = -10f
                         }
                 )
 
@@ -3183,11 +3183,11 @@ fun BatteryHeroShowcase(
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
                         .align(Alignment.CenterEnd)
-                        .padding(end = 12.dp)
-                        .size(82.dp)
+                        .padding(end = 2.dp)
+                        .size(116.dp)
                         .graphicsLayer {
                             translationY = rightFloatY.dp.toPx()
-                            rotationZ = 8f
+                            rotationZ = 10f
                         }
                 )
             }
