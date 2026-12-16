@@ -744,15 +744,61 @@ fun DeviceDetailsScreen(
                     }
                 },
                 title = {
-                    Text(
-                        text = "Device details",
-                        style = MaterialTheme.typography.titleLarge.copy(
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 22.sp,
-                            color = onSurfaceColor
-                        ),
-                        modifier = Modifier.padding(start = 6.dp)
-                    )
+                    Column(modifier = Modifier.padding(start = 6.dp)) {
+                        Text(
+                            text = deviceInfo.modelName.ifBlank { device.displayName },
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 20.sp,
+                                color = onSurfaceColor
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                },
+                actions = {
+                    val (statusText, statusColor) = when (connectionState) {
+                        is ConnectionState.Connected -> Pair("Connected", Color(0xFF34A853))
+                        is ConnectionState.Connecting -> Pair("Connecting", MaterialTheme.colorScheme.primary)
+                        is ConnectionState.Disconnected -> Pair("Tap to connect", onSurfaceVariantColor)
+                        is ConnectionState.Error -> Pair("Tap to connect", onSurfaceVariantColor)
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = statusColor.copy(alpha = 0.14f),
+                        modifier = Modifier
+                            .padding(end = 12.dp)
+                            .clickable {
+                                if (!isConnected && connectionState !is ConnectionState.Connecting) {
+                                    onRequestPermission()
+                                    freeBudsManager.connect()
+                                }
+                            }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(statusColor)
+                            )
+                            Text(
+                                text = statusText,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = statusColor
+                                ),
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = backgroundColor
@@ -769,249 +815,229 @@ fun DeviceDetailsScreen(
                 .padding(horizontal = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
-            // 1. Device Header: Title
-            Text(
-                text = deviceInfo.modelName.ifBlank { device.displayName },
-                style = MaterialTheme.typography.headlineSmall.copy(
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 22.sp,
-                    color = onSurfaceColor
-                )
-            )
-
-            // Connection status subtitle
-            val (statusText, statusColor) = when (connectionState) {
-                is ConnectionState.Connected -> Pair("Active • Connected", Color(0xFF34A853))
-                is ConnectionState.Connecting -> Pair("Connecting...", MaterialTheme.colorScheme.primary)
-                is ConnectionState.Disconnected -> Pair("Disconnected (tap to connect)", onSurfaceVariantColor)
-                is ConnectionState.Error -> Pair("Disconnected (tap to connect)", onSurfaceVariantColor)
+            // 1. Battery Gauges Card dynamically bound to hardware color and live percentages
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(32.dp),
+                colors = CardDefaults.cardColors(containerColor = surfaceContainer),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 18.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly
+                ) {
+                    StockPhotorealisticBatteryGauge(
+                        imageRes = deviceColor.leftRes,
+                        percentage = if (isConnected) batteryState.leftLevel else null,
+                        label = if (isConnected && batteryState.leftLevel != null) "Left: ${batteryState.leftLevel}%" else "Left: --%",
+                        isCharging = isConnected && batteryState.leftCharging,
+                        isCase = false
+                    )
+                    StockPhotorealisticBatteryGauge(
+                        imageRes = deviceColor.caseRes,
+                        percentage = if (isConnected) batteryState.caseLevel else null,
+                        label = if (isConnected && batteryState.caseLevel != null) "Case: ${batteryState.caseLevel}%" else "Case: --%",
+                        isCharging = isConnected && batteryState.caseCharging,
+                        isCase = true
+                    )
+                    StockPhotorealisticBatteryGauge(
+                        imageRes = deviceColor.rightRes,
+                        percentage = if (isConnected) batteryState.rightLevel else null,
+                        label = if (isConnected && batteryState.rightLevel != null) "Right: ${batteryState.rightLevel}%" else "Right: --%",
+                        isCharging = isConnected && batteryState.rightCharging,
+                        isCase = false
+                    )
+                }
             }
-
-            Text(
-                text = statusText,
-                style = MaterialTheme.typography.bodyMedium.copy(
-                    fontSize = 13.sp,
-                    color = statusColor,
-                    fontWeight = if (isConnected) FontWeight.Medium else FontWeight.Normal
-                ),
-                modifier = Modifier
-                    .padding(top = 2.dp)
-                    .clickable {
-                        if (!isConnected && connectionState !is ConnectionState.Connecting) {
-                            onRequestPermission()
-                            freeBudsManager.connect()
-                        }
-                    }
-            )
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // 2. Battery Gauges Row dynamically bound to hardware color and live percentages
-            Row(
+            // 2. Unified Active Noise Control Card (Modes + Animated Depth Selector)
+            Card(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly
+                shape = RoundedCornerShape(32.dp),
+                colors = CardDefaults.cardColors(containerColor = surfaceContainer),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
             ) {
-                StockPhotorealisticBatteryGauge(
-                    imageRes = deviceColor.leftRes,
-                    percentage = if (isConnected) batteryState.leftLevel else null,
-                    label = if (isConnected && batteryState.leftLevel != null) "Left: ${batteryState.leftLevel}%" else "Left: --%",
-                    isCharging = isConnected && batteryState.leftCharging,
-                    isCase = false
-                )
-                StockPhotorealisticBatteryGauge(
-                    imageRes = deviceColor.caseRes,
-                    percentage = if (isConnected) batteryState.caseLevel else null,
-                    label = if (isConnected && batteryState.caseLevel != null) "Case: ${batteryState.caseLevel}%" else "Case: --%",
-                    isCharging = isConnected && batteryState.caseCharging,
-                    isCase = true
-                )
-                StockPhotorealisticBatteryGauge(
-                    imageRes = deviceColor.rightRes,
-                    percentage = if (isConnected) batteryState.rightLevel else null,
-                    label = if (isConnected && batteryState.rightLevel != null) "Right: ${batteryState.rightLevel}%" else "Right: --%",
-                    isCharging = isConnected && batteryState.rightCharging,
-                    isCase = false
-                )
-            }
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            // 3. Section: Active noise control Header
-            Text(
-                text = "Active noise control",
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = onSurfaceVariantColor
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 8.dp)
-            )
-
-            val ancTiles = listOf(
-                AncModeItem("Noise\ncancellation", R.drawable.gs_noise_control_on_vd_theme_24, 1),
-                AncModeItem("Off", R.drawable.gs_noise_control_off_vd_theme_24, 0),
-                AncModeItem("Awareness", R.drawable.gs_noise_aware_vd_theme_24, 2)
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
-            ) {
-                ancTiles.forEachIndexed { index, tile ->
-                    val isFirst = index == 0
-                    val isLast = index == ancTiles.lastIndex
-                    val isSelected = ancState.mode == tile.id
-                    val shapes = when {
-                        isFirst -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                        isLast -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                        else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                    }
-
-                    ToggleButton(
-                        checked = isSelected,
-                        onCheckedChange = {
-                            if (it) {
-                                freeBudsManager.setAncMode(tile.id)
-                            }
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(54.dp),
-                        shapes = shapes,
-                        contentPadding = PaddingValues(0.dp),
-                        colors = ToggleButtonDefaults.colors(
-                            checkedContainerColor = if (isDark) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.primary,
-                            checkedContentColor = if (isDark) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onPrimary,
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    ) {
-                        Icon(
-                            painter = painterResource(id = tile.iconRes),
-                            contentDescription = tile.title,
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
-                }
-            }
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
-            ) {
-                ancTiles.forEach { tile ->
-                    val isSelected = ancState.mode == tile.id
-                    Text(
-                        text = tile.title,
-                        textAlign = TextAlign.Center,
-                        fontSize = 11.sp,
-                        lineHeight = 13.sp,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                        color = onSurfaceColor,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-
-            // ANC Cancellation depth levels for models supporting them (FreeBuds 5i, 6i)
-            if (ancState.mode == 1) {
-                Spacer(modifier = Modifier.height(14.dp))
-                val is4i = deviceInfo.modelName.contains("4i", ignoreCase = true)
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = surfaceContainer
-                    )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp)
                 ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text(
-                            text = "Cancellation depth",
-                            style = MaterialTheme.typography.titleSmall.copy(
-                                fontWeight = FontWeight.SemiBold,
-                                color = onSurfaceColor
-                            )
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = "Active noise control",
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = onSurfaceVariantColor
+                        ),
+                        modifier = Modifier.padding(start = 4.dp, bottom = 12.dp)
+                    )
 
-                        if (is4i) {
-                            Text(
-                                text = "FreeBuds 4i operates in a single high-efficiency cancellation mode (no sub-levels).",
-                                style = MaterialTheme.typography.bodySmall.copy(
-                                    color = onSurfaceVariantColor,
-                                    fontSize = 12.sp
-                                )
-                            )
-                        } else {
-                            val levels = listOf(
-                                Pair(3, "Dynamic"),
-                                Pair(1, "Comfort"),
-                                Pair(0, "General"),
-                                Pair(2, "Ultra")
-                            )
+                    val ancTiles = listOf(
+                        AncModeItem("Noise\ncancellation", R.drawable.gs_noise_control_on_vd_theme_24, 1),
+                        AncModeItem("Off", R.drawable.gs_noise_control_off_vd_theme_24, 0),
+                        AncModeItem("Awareness", R.drawable.gs_noise_aware_vd_theme_24, 2)
+                    )
 
-                            Row(
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
+                    ) {
+                        ancTiles.forEachIndexed { index, tile ->
+                            val isFirst = index == 0
+                            val isLast = index == ancTiles.lastIndex
+                            val isSelected = ancState.mode == tile.id
+                            val shapes = when {
+                                isFirst -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                                isLast -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                                else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                            }
+
+                            ToggleButton(
+                                checked = isSelected,
+                                onCheckedChange = {
+                                    if (it) {
+                                        freeBudsManager.setAncMode(tile.id)
+                                    }
+                                },
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(if (isDark) Color(0xFF26282E) else Color(0xFFE2E5EB))
-                                    .padding(4.dp),
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    .weight(1f)
+                                    .height(52.dp),
+                                shapes = shapes,
+                                contentPadding = PaddingValues(0.dp),
+                                colors = ToggleButtonDefaults.colors(
+                                    checkedContainerColor = if (isDark) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.primary,
+                                    checkedContentColor = if (isDark) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onPrimary,
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             ) {
-                                levels.forEach { (lvlId, lvlTitle) ->
-                                    val isSelected = ancState.level == lvlId
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(
-                                                if (isSelected) {
-                                                    if (isDark) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.primary
+                                Icon(
+                                    painter = painterResource(id = tile.iconRes),
+                                    contentDescription = tile.title,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
+                    ) {
+                        ancTiles.forEach { tile ->
+                            val isSelected = ancState.mode == tile.id
+                            Text(
+                                text = tile.title,
+                                textAlign = TextAlign.Center,
+                                fontSize = 11.sp,
+                                lineHeight = 13.sp,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (isSelected) onSurfaceColor else onSurfaceVariantColor,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+
+                    // ANC Cancellation depth levels for models supporting them (FreeBuds 5i, 6i)
+                    AnimatedVisibility(visible = ancState.mode == 1) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
+                                modifier = Modifier.padding(vertical = 14.dp)
+                            )
+
+                            val is4i = deviceInfo.modelName.contains("4i", ignoreCase = true)
+                            Text(
+                                text = "Cancellation depth",
+                                style = MaterialTheme.typography.titleSmall.copy(
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = onSurfaceColor
+                                ),
+                                modifier = Modifier.padding(start = 4.dp, bottom = 10.dp)
+                            )
+
+                            if (is4i) {
+                                Text(
+                                    text = "FreeBuds 4i operates in a single high-efficiency cancellation mode (no sub-levels).",
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        color = onSurfaceVariantColor,
+                                        fontSize = 12.sp
+                                    )
+                                )
+                            } else {
+                                val levels = listOf(
+                                    Pair(3, "Dynamic"),
+                                    Pair(1, "Comfort"),
+                                    Pair(0, "General"),
+                                    Pair(2, "Ultra")
+                                )
+
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                        .padding(4.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    levels.forEach { (lvlId, lvlTitle) ->
+                                        val isSelected = ancState.level == lvlId
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(
+                                                    if (isSelected) {
+                                                        if (isDark) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.primary
+                                                    } else {
+                                                        Color.Transparent
+                                                    }
+                                                )
+                                                .clickable { freeBudsManager.setAncLevel(lvlId) }
+                                                .padding(vertical = 10.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = lvlTitle,
+                                                fontSize = 12.sp,
+                                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                                color = if (isSelected) {
+                                                    if (isDark) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onPrimary
                                                 } else {
-                                                    Color.Transparent
-                                                }
+                                                    onSurfaceVariantColor
+                                                },
+                                                maxLines = 1
                                             )
-                                            .clickable { freeBudsManager.setAncLevel(lvlId) }
-                                            .padding(vertical = 10.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            text = lvlTitle,
-                                            fontSize = 12.sp,
-                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                            color = if (isSelected) {
-                                                if (isDark) MaterialTheme.colorScheme.onPrimaryContainer else Color.White
-                                            } else {
-                                                onSurfaceVariantColor
-                                            },
-                                            maxLines = 1
-                                        )
+                                        }
                                     }
                                 }
-                            }
 
-                            val desc = when (ancState.level) {
-                                3 -> "Dynamic: Automatically adjusts noise depth based on your environment in real time."
-                                1 -> "Comfort: Ideal for quiet environments like offices and libraries."
-                                0 -> "General: Balanced reduction for cafes, streets, and everyday life."
-                                2 -> "Ultra: Maximum depth for airplane cabins and subway trains."
-                                else -> "Dynamic: Automatically adjusts noise depth based on your environment."
-                            }
+                                val desc = when (ancState.level) {
+                                    3 -> "Dynamic: Automatically adjusts noise depth based on your environment in real time."
+                                    1 -> "Comfort: Ideal for quiet environments like offices and libraries."
+                                    0 -> "General: Balanced reduction for cafes, streets, and everyday life."
+                                    2 -> "Ultra: Maximum depth for airplane cabins and subway trains."
+                                    else -> "Dynamic: Automatically adjusts noise depth based on your environment."
+                                }
 
-                            Text(
-                                text = desc,
-                                style = MaterialTheme.typography.bodySmall.copy(
-                                    color = onSurfaceVariantColor,
-                                    fontSize = 12.sp
-                                ),
-                                modifier = Modifier.padding(top = 10.dp)
-                            )
+                                Text(
+                                    text = desc,
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        color = onSurfaceVariantColor,
+                                        fontSize = 12.sp
+                                    ),
+                                    modifier = Modifier.padding(start = 4.dp, top = 10.dp)
+                                )
+                            }
                         }
                     }
                 }
