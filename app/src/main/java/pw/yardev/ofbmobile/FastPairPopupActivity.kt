@@ -88,7 +88,7 @@ class FastPairPopupActivity : ComponentActivity() {
 
                 LaunchedEffect(Unit) {
                     visible = true
-                    delay(2000)
+                    delay(4000)
                     dismissPopup()
                 }
 
