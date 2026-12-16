@@ -819,106 +819,74 @@ fun DeviceDetailsScreen(
                 .padding(horizontal = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
-            // 1. Unified Hero Card: Device Header + Status Pill + Battery Gauges
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(32.dp),
-                colors = CardDefaults.cardColors(containerColor = surfaceContainer),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDark) 0.35f else 0.55f)),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        text = deviceInfo.modelName.ifBlank { device.displayName },
-                        style = MaterialTheme.typography.headlineSmall.copy(
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 22.sp,
-                            color = onSurfaceColor
-                        )
-                    )
+            // 1. Device Header: Title
+            Text(
+                text = deviceInfo.modelName.ifBlank { device.displayName },
+                style = MaterialTheme.typography.headlineSmall.copy(
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 22.sp,
+                    color = onSurfaceColor
+                )
+            )
 
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    // Connection status pill
-                    val (statusText, statusColor) = when (connectionState) {
-                        is ConnectionState.Connected -> Pair("Active • Connected", Color(0xFF10B981))
-                        is ConnectionState.Connecting -> Pair("Connecting...", MaterialTheme.colorScheme.primary)
-                        is ConnectionState.Disconnected -> Pair("Disconnected (tap to connect)", onSurfaceVariantColor)
-                        is ConnectionState.Error -> Pair("Disconnected (tap to connect)", onSurfaceVariantColor)
-                    }
-
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = statusColor.copy(alpha = 0.12f),
-                        modifier = Modifier.clickable {
-                            if (!isConnected && connectionState !is ConnectionState.Connecting) {
-                                onRequestPermission()
-                                freeBudsManager.connect()
-                            }
-                        }
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(7.dp)
-                                    .clip(CircleShape)
-                                    .background(statusColor)
-                            )
-                            Text(
-                                text = statusText,
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontSize = 12.sp,
-                                    color = statusColor,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(20.dp))
-
-                    // Battery Gauges Row dynamically bound to hardware color and live percentages
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceEvenly
-                    ) {
-                        StockPhotorealisticBatteryGauge(
-                            imageRes = deviceColor.leftRes,
-                            percentage = if (isConnected) batteryState.leftLevel else null,
-                            label = if (isConnected && batteryState.leftLevel != null) "Left: ${batteryState.leftLevel}%" else "Left: --%",
-                            isCharging = isConnected && batteryState.leftCharging,
-                            isCase = false
-                        )
-                        StockPhotorealisticBatteryGauge(
-                            imageRes = deviceColor.caseRes,
-                            percentage = if (isConnected) batteryState.caseLevel else null,
-                            label = if (isConnected && batteryState.caseLevel != null) "Case: ${batteryState.caseLevel}%" else "Case: --%",
-                            isCharging = isConnected && batteryState.caseCharging,
-                            isCase = true
-                        )
-                        StockPhotorealisticBatteryGauge(
-                            imageRes = deviceColor.rightRes,
-                            percentage = if (isConnected) batteryState.rightLevel else null,
-                            label = if (isConnected && batteryState.rightLevel != null) "Right: ${batteryState.rightLevel}%" else "Right: --%",
-                            isCharging = isConnected && batteryState.rightCharging,
-                            isCase = false
-                        )
-                    }
-                }
+            // Connection status subtitle
+            val (statusText, statusColor) = when (connectionState) {
+                is ConnectionState.Connected -> Pair("Active • Connected", Color(0xFF34A853))
+                is ConnectionState.Connecting -> Pair("Connecting...", MaterialTheme.colorScheme.primary)
+                is ConnectionState.Disconnected -> Pair("Disconnected (tap to connect)", onSurfaceVariantColor)
+                is ConnectionState.Error -> Pair("Disconnected (tap to connect)", onSurfaceVariantColor)
             }
 
-            Spacer(modifier = Modifier.height(22.dp))
+            Text(
+                text = statusText,
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontSize = 13.sp,
+                    color = statusColor,
+                    fontWeight = if (isConnected) FontWeight.Medium else FontWeight.Normal
+                ),
+                modifier = Modifier
+                    .padding(top = 2.dp)
+                    .clickable {
+                        if (!isConnected && connectionState !is ConnectionState.Connecting) {
+                            onRequestPermission()
+                            freeBudsManager.connect()
+                        }
+                    }
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // 2. Battery Gauges Row dynamically bound to hardware color and live percentages
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly
+            ) {
+                StockPhotorealisticBatteryGauge(
+                    imageRes = deviceColor.leftRes,
+                    percentage = if (isConnected) batteryState.leftLevel else null,
+                    label = if (isConnected && batteryState.leftLevel != null) "Left: ${batteryState.leftLevel}%" else "Left: --%",
+                    isCharging = isConnected && batteryState.leftCharging,
+                    isCase = false
+                )
+                StockPhotorealisticBatteryGauge(
+                    imageRes = deviceColor.caseRes,
+                    percentage = if (isConnected) batteryState.caseLevel else null,
+                    label = if (isConnected && batteryState.caseLevel != null) "Case: ${batteryState.caseLevel}%" else "Case: --%",
+                    isCharging = isConnected && batteryState.caseCharging,
+                    isCase = true
+                )
+                StockPhotorealisticBatteryGauge(
+                    imageRes = deviceColor.rightRes,
+                    percentage = if (isConnected) batteryState.rightLevel else null,
+                    label = if (isConnected && batteryState.rightLevel != null) "Right: ${batteryState.rightLevel}%" else "Right: --%",
+                    isCharging = isConnected && batteryState.rightCharging,
+                    isCase = false
+                )
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
 
             // 3. Section: Active noise control Header
             Text(
@@ -1099,36 +1067,11 @@ fun DeviceDetailsScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(22.dp))
+            Spacer(modifier = Modifier.height(24.dp))
 
-            // 4. Quick Toggles 2-Column Grid (In-ear detection & Low-latency)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                QuickToggleTile(
-                    modifier = Modifier.weight(1f),
-                    iconRes = R.drawable.gs_hearing_vd_theme_24,
-                    title = "In-ear detection",
-                    subtitle = "Auto-pause",
-                    checked = autoPauseEnabled,
-                    onCheckedChange = { freeBudsManager.setAutoPause(it) }
-                )
-                QuickToggleTile(
-                    modifier = Modifier.weight(1f),
-                    iconRes = R.drawable.gs_spark_vd_theme_40,
-                    title = "Low-latency",
-                    subtitle = "Session only",
-                    checked = lowLatencyEnabled,
-                    onCheckedChange = { freeBudsManager.setLowLatency(it) }
-                )
-            }
-
-            Spacer(modifier = Modifier.height(22.dp))
-
-            // 5. Section: More controls
+            // 4. Section: Device (organized by melianmiko/OpenFreebuds tabs)
             Text(
-                text = "More controls",
+                text = "Device",
                 style = MaterialTheme.typography.titleMedium.copy(
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Medium,
@@ -1145,35 +1088,21 @@ fun DeviceDetailsScreen(
                 colors = CardDefaults.cardColors(
                     containerColor = surfaceContainer
                 ),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDark) 0.25f else 0.45f)),
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
+                    val aboutSubtitle = if (isConnected && deviceInfo.isLoaded) {
+                        "${deviceColor.colorName} • ${deviceInfo.firmwareVersion}"
+                    } else if (isConnected) {
+                        "Reading device info..."
+                    } else {
+                        "Not connected"
+                    }
                     StockMoreControlRow(
-                        drawableRes = R.drawable.gs_touch_app_vd_theme_24,
-                        title = "Gestures",
-                        subtitle = "Double-tap, triple-tap, touch & hold, swipe",
-                        onClick = onOpenGestures,
-                        trailing = {
-                            Icon(
-                                painter = painterResource(id = R.drawable.gs_chevron_right_vd_theme_24),
-                                contentDescription = null,
-                                tint = onSurfaceVariantColor,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    )
-
-                    HorizontalDivider(
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
-                        modifier = Modifier.padding(horizontal = 16.dp)
-                    )
-
-                    StockMoreControlRow(
-                        drawableRes = R.drawable.gs_graphic_eq_vd_theme_24,
-                        title = "Sound quality & effects",
-                        subtitle = "${soundState.eqPreset.title} • ${if (soundState.qualityPreference == SoundQualityPreference.QUALITY) "LDAC" else "Stability"}",
-                        onClick = onOpenSoundQuality,
+                        drawableRes = R.drawable.gs_info_vd_theme_24,
+                        title = "Device info",
+                        subtitle = aboutSubtitle,
+                        onClick = onOpenAboutDevice,
                         trailing = {
                             Icon(
                                 painter = painterResource(id = R.drawable.gs_chevron_right_vd_theme_24),
@@ -1200,7 +1129,7 @@ fun DeviceDetailsScreen(
 
                     StockMoreControlRow(
                         drawableRes = R.drawable.gs_call_split_vd_theme_24,
-                        title = "Multipoint (Dual connect)",
+                        title = "Dual-connect",
                         subtitle = multipointSubtitle,
                         onClick = {
                             if (!is4i) {
@@ -1222,24 +1151,92 @@ fun DeviceDetailsScreen(
                         modifier = Modifier.padding(horizontal = 16.dp)
                     )
 
-                    val aboutSubtitle = if (isConnected && deviceInfo.isLoaded) {
-                        "${deviceColor.colorName} • ${deviceInfo.firmwareVersion}"
-                    } else if (isConnected) {
-                        "Reading device info..."
-                    } else {
-                        "Not connected"
-                    }
                     StockMoreControlRow(
-                        drawableRes = R.drawable.gs_info_vd_theme_24,
-                        title = "About device",
-                        subtitle = aboutSubtitle,
-                        onClick = onOpenAboutDevice,
+                        drawableRes = R.drawable.gs_touch_app_vd_theme_24,
+                        title = "Gestures",
+                        subtitle = "Double-tap, triple-tap, touch & hold, swipe",
+                        onClick = onOpenGestures,
                         trailing = {
                             Icon(
                                 painter = painterResource(id = R.drawable.gs_chevron_right_vd_theme_24),
                                 contentDescription = null,
                                 tint = onSurfaceVariantColor,
                                 modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    )
+
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    )
+
+                    StockMoreControlRow(
+                        drawableRes = R.drawable.gs_graphic_eq_vd_theme_24,
+                        title = "Sound quality",
+                        subtitle = "${soundState.eqPreset.title} • ${if (soundState.qualityPreference == SoundQualityPreference.QUALITY) "LDAC" else "Stability"}",
+                        onClick = onOpenSoundQuality,
+                        trailing = {
+                            Icon(
+                                painter = painterResource(id = R.drawable.gs_chevron_right_vd_theme_24),
+                                contentDescription = null,
+                                tint = onSurfaceVariantColor,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(22.dp))
+
+            // 5. Section: Other settings (from OpenFreebuds OfbQtDeviceOtherSettingsModule)
+            Text(
+                text = "Other settings",
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = onSurfaceVariantColor
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp)
+            )
+
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(32.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = surfaceContainer
+                ),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    StockMoreControlRow(
+                        drawableRes = R.drawable.gs_hearing_vd_theme_24,
+                        title = "In-ear detection",
+                        subtitle = "Pause audio when earbuds are removed",
+                        trailing = {
+                            Switch(
+                                checked = autoPauseEnabled,
+                                onCheckedChange = { freeBudsManager.setAutoPause(it) }
+                            )
+                        }
+                    )
+
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    )
+
+                    StockMoreControlRow(
+                        drawableRes = R.drawable.gs_spark_vd_theme_40,
+                        title = "Low-latency mode",
+                        subtitle = "Reduce audio delay • Applies to current session only",
+                        trailing = {
+                            Switch(
+                                checked = lowLatencyEnabled,
+                                onCheckedChange = { freeBudsManager.setLowLatency(it) }
                             )
                         }
                     )
