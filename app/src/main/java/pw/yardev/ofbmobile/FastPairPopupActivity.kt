@@ -3,6 +3,7 @@ package pw.yardev.ofbmobile
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.view.View
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -36,19 +37,31 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp as lerpColor
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
+import kotlin.math.PI
+import kotlin.math.roundToInt
+import kotlin.math.sin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import pw.yardev.ofbmobile.bluetooth.ConnectionState
@@ -127,8 +140,8 @@ class FastPairPopupActivity : ComponentActivity() {
                         pillProgress.animateTo(
                             targetValue = 1f,
                             animationSpec = spring(
-                                dampingRatio = 0.82f,
-                                stiffness = 420f
+                                dampingRatio = 0.84f,
+                                stiffness = 280f
                             )
                         )
                         delay((pillDurationSec * 1000L).toLong())
@@ -174,7 +187,7 @@ class FastPairPopupActivity : ComponentActivity() {
                 ) {
                     if (isTopPill) {
                         TopPillPopup(
-                            progress = pillProgress.value,
+                            progressProvider = { pillProgress.value },
                             title = title,
                             leftLevel = batteryState.leftLevel ?: if (isPreview) 100 else null,
                             rightLevel = batteryState.rightLevel ?: if (isPreview) 100 else null,
@@ -269,7 +282,7 @@ class FastPairPopupActivity : ComponentActivity() {
 
 @Composable
 private fun TopPillPopup(
-    progress: Float,
+    progressProvider: () -> Float,
     title: String,
     leftLevel: Int?,
     rightLevel: Int?,
@@ -284,105 +297,241 @@ private fun TopPillPopup(
     val badgeBg = pillContent
     val badgeText = pillBg
     val borderColor = MaterialTheme.colorScheme.outlineVariant
+
+    val view = LocalView.current
     val density = LocalDensity.current
+    var cutoutRect by remember { mutableStateOf<android.graphics.Rect?>(null) }
+    var pillSize by remember { mutableStateOf(IntSize.Zero) }
 
-    val p = progress.coerceIn(0f, 1.08f)
-    val clampedP = progress.coerceIn(0f, 1f)
-    val outerAlpha = (clampedP / 0.22f).coerceIn(0f, 1f)
-    val contentAlpha = ((clampedP - 0.42f) / 0.40f).coerceIn(0f, 1f)
-    val startOffsetPx = with(density) { -28.dp.toPx() }
-
-    Surface(
-        modifier = Modifier
-            .statusBarsPadding()
-            .padding(top = 8.dp, start = 24.dp, end = 24.dp)
-            .graphicsLayer {
-                transformOrigin = TransformOrigin(0.5f, 0f)
-                scaleX = lerp(0.16f, 1f, p)
-                scaleY = lerp(0.22f, 1f, p)
-                translationY = lerp(startOffsetPx, 0f, p)
-                alpha = outerAlpha
+    DisposableEffect(view) {
+        fun readCutout() {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                view.rootWindowInsets?.displayCutout?.boundingRects?.firstOrNull()?.let {
+                    cutoutRect = it
+                }
             }
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onClick
-            ),
-        shape = RoundedCornerShape(24.dp),
-        color = pillBg,
-        border = BorderStroke(1.dp, borderColor.copy(alpha = 0.25f * clampedP)),
-        shadowElevation = if (clampedP > 0.35f) 10.dp * clampedP else 0.dp
-    ) {
-        Column(
-            modifier = Modifier
-                .padding(horizontal = 22.dp, vertical = 12.dp)
-                .graphicsLayer { alpha = contentAlpha },
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text(
-                text = title,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.titleSmall.copy(
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 14.sp,
-                    color = pillContent
-                )
+        }
+        readCutout()
+        val listener = View.OnApplyWindowInsetsListener { _, insets ->
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                insets.displayCutout?.boundingRects?.firstOrNull()?.let {
+                    cutoutRect = it
+                }
+            }
+            insets
+        }
+        view.setOnApplyWindowInsetsListener(listener)
+        view.requestApplyInsets()
+        onDispose { view.setOnApplyWindowInsetsListener(null) }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        // 120fps GPU Canvas drawing the liquid teardrop morph from the camera cutout
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val rawP = progressProvider()
+            val p = rawP.coerceIn(0f, 1.05f)
+            val clampedP = rawP.coerceIn(0f, 1f)
+            if (clampedP <= 0.005f || pillSize == IntSize.Zero) return@Canvas
+
+            val fallbackCamSize = with(density) { 26.dp.toPx() }
+            val camW = cutoutRect?.width()?.toFloat()?.coerceAtLeast(fallbackCamSize) ?: fallbackCamSize
+            val camH = cutoutRect?.height()?.toFloat()?.coerceAtLeast(fallbackCamSize) ?: fallbackCamSize
+            val rCam = minOf(camW, camH) / 2f * 0.94f
+            val cx = cutoutRect?.exactCenterX() ?: (size.width / 2f)
+            val cyCam = cutoutRect?.exactCenterY() ?: with(density) { 24.dp.toPx() }
+            val cutoutBottom = cutoutRect?.bottom?.toFloat() ?: (cyCam + rCam)
+
+            val targetW = pillSize.width.toFloat()
+            val targetH = pillSize.height.toFloat()
+            val targetTop = cutoutBottom + with(density) { 8.dp.toPx() }
+            val targetCy = targetTop + targetH / 2f
+
+            // Smooth nonlinear easing for width/height so it stays droplet-shaped early, then widens into pill
+            val shapeP = (clampedP * clampedP * (3f - 2f * clampedP))
+            val widenP = ((clampedP - 0.15f) / 0.85f).coerceIn(0f, 1f)
+            val curW = lerp(rCam * 2f, targetW, widenP)
+            val curH = lerp(rCam * 2f, targetH, shapeP)
+            val curCy = lerp(cyCam, targetCy, p)
+            val curLeft = cx - curW / 2f
+            val curTop = curCy - curH / 2f
+            val curCorner = lerp(rCam, with(density) { 24.dp.toPx() }, widenP)
+
+            val topColor = lerpColor(Color.Black, pillBg, ((clampedP - 0.55f) / 0.45f).coerceIn(0f, 1f))
+            val liquidBrush = Brush.verticalGradient(
+                colorStops = arrayOf(
+                    0.0f to topColor,
+                    0.45f to lerpColor(Color.Black, pillBg, (clampedP / 0.7f).coerceIn(0f, 1f)),
+                    1.0f to pillBg
+                ),
+                startY = cyCam - rCam,
+                endY = curTop + curH
             )
 
-            Spacer(modifier = Modifier.height(6.dp))
+            // Liquid teardrop neck bridging camera circle -> expanding droplet (active for p in 0.02..0.76)
+            val neckWindow = ((clampedP - 0.02f) / 0.74f).coerceIn(0f, 1f)
+            val neckStrength = sin(neckWindow * PI).toFloat()
+            if (neckStrength > 0.02f && curTop > cyCam - rCam * 0.2f) {
+                val topAnchorX = rCam * 0.86f
+                val botAnchorX = lerp(rCam * 0.86f, curW * 0.24f, widenP)
+                val botAnchorY = curTop + curH * 0.28f
+                val midY = (cyCam + botAnchorY) / 2f
+                val waistHalfW = lerp(rCam * 0.78f, with(density) { 1.5.dp.toPx() }, neckWindow) * neckStrength
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                val neckPath = Path().apply {
+                    moveTo(cx - topAnchorX, cyCam)
+                    cubicTo(
+                        cx - topAnchorX, midY - (midY - cyCam) * 0.3f,
+                        cx - waistHalfW, midY - (botAnchorY - midY) * 0.25f,
+                        cx - waistHalfW, midY
+                    )
+                    cubicTo(
+                        cx - waistHalfW, midY + (botAnchorY - midY) * 0.3f,
+                        cx - botAnchorX, botAnchorY - curH * 0.14f,
+                        cx - botAnchorX, botAnchorY
+                    )
+                    lineTo(cx + botAnchorX, botAnchorY)
+                    cubicTo(
+                        cx + botAnchorX, botAnchorY - curH * 0.14f,
+                        cx + waistHalfW, midY + (botAnchorY - midY) * 0.3f,
+                        cx + waistHalfW, midY
+                    )
+                    cubicTo(
+                        cx + waistHalfW, midY - (botAnchorY - midY) * 0.25f,
+                        cx + topAnchorX, midY - (midY - cyCam) * 0.3f,
+                        cx + topAnchorX, cyCam
+                    )
+                    close()
+                }
+                drawPath(path = neckPath, brush = liquidBrush)
+
+                // Camera circle anchor that shrinks away once droplet detaches
+                val camCircleRadius = rCam * (1f - ((clampedP - 0.55f) / 0.25f).coerceIn(0f, 1f))
+                if (camCircleRadius > 0.5f) {
+                    drawCircle(
+                        color = Color.Black,
+                        radius = camCircleRadius,
+                        center = Offset(cx, cyCam)
+                    )
+                }
+            }
+
+            // Main morphing droplet / pill body
+            drawRoundRect(
+                brush = liquidBrush,
+                topLeft = Offset(curLeft, curTop),
+                size = Size(curW, curH),
+                cornerRadius = CornerRadius(curCorner, curCorner)
+            )
+
+            // Crisp subtle border once formed
+            val borderAlpha = ((clampedP - 0.65f) / 0.35f).coerceIn(0f, 1f) * 0.25f
+            if (borderAlpha > 0.01f) {
+                drawRoundRect(
+                    color = borderColor.copy(alpha = borderAlpha),
+                    topLeft = Offset(curLeft, curTop),
+                    size = Size(curW, curH),
+                    cornerRadius = CornerRadius(curCorner, curCorner),
+                    style = Stroke(width = with(density) { 1.dp.toPx() })
+                )
+            }
+        }
+
+        // Content overlay positioned at final pill coordinates, fading in after droplet forms
+        val fallbackCamSizePx = with(density) { 26.dp.roundToPx() }
+        val cutoutBottomPx = cutoutRect?.bottom ?: with(density) { 24.dp.roundToPx() + fallbackCamSizePx / 2 }
+        val targetTopPx = cutoutBottomPx + with(density) { 8.dp.roundToPx() }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .offset { IntOffset(0, targetTopPx) },
+            contentAlignment = Alignment.TopCenter
+        ) {
+            Column(
+                modifier = Modifier
+                    .padding(horizontal = 24.dp)
+                    .onSizeChanged { pillSize = it }
+                    .clip(RoundedCornerShape(24.dp))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onClick
+                    )
+                    .padding(horizontal = 22.dp, vertical = 12.dp)
+                    .graphicsLayer {
+                        val cP = progressProvider().coerceIn(0f, 1f)
+                        alpha = ((cP - 0.55f) / 0.35f).coerceIn(0f, 1f)
+                        val s = lerp(0.86f, 1f, ((cP - 0.50f) / 0.50f).coerceIn(0f, 1f))
+                        scaleX = s
+                        scaleY = s
+                    },
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                if (leftLevel != null) {
-                    TopPillBudItem(
-                        label = "L",
-                        percentage = leftLevel,
-                        isCharging = leftCharging,
-                        badgeBg = badgeBg,
-                        badgeText = badgeText,
-                        contentColor = pillContent
+                Text(
+                    text = title,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 14.sp,
+                        color = pillContent
                     )
-                }
-                if (rightLevel != null) {
-                    TopPillBudItem(
-                        label = "R",
-                        percentage = rightLevel,
-                        isCharging = rightCharging,
-                        badgeBg = badgeBg,
-                        badgeText = badgeText,
-                        contentColor = pillContent
-                    )
-                }
-                if (caseLevel != null) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.gs_tws_case_vd_theme_24),
-                            contentDescription = null,
-                            tint = pillContent.copy(alpha = 0.9f),
-                            modifier = Modifier.size(16.dp)
+                )
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    if (leftLevel != null) {
+                        TopPillBudItem(
+                            label = "L",
+                            percentage = leftLevel,
+                            isCharging = leftCharging,
+                            badgeBg = badgeBg,
+                            badgeText = badgeText,
+                            contentColor = pillContent
                         )
-                        if (caseCharging) {
+                    }
+                    if (rightLevel != null) {
+                        TopPillBudItem(
+                            label = "R",
+                            percentage = rightLevel,
+                            isCharging = rightCharging,
+                            badgeBg = badgeBg,
+                            badgeText = badgeText,
+                            contentColor = pillContent
+                        )
+                    }
+                    if (caseLevel != null) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
                             Icon(
-                                imageVector = Icons.Rounded.BatteryChargingFull,
+                                painter = painterResource(id = R.drawable.gs_tws_case_vd_theme_24),
                                 contentDescription = null,
-                                tint = Color(0xFF34A853),
-                                modifier = Modifier.size(13.dp)
+                                tint = pillContent.copy(alpha = 0.9f),
+                                modifier = Modifier.size(16.dp)
+                            )
+                            if (caseCharging) {
+                                Icon(
+                                    imageVector = Icons.Rounded.BatteryChargingFull,
+                                    contentDescription = null,
+                                    tint = Color(0xFF34A853),
+                                    modifier = Modifier.size(13.dp)
+                                )
+                            }
+                            Text(
+                                text = "$caseLevel%",
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 13.sp,
+                                    color = pillContent
+                                )
                             )
                         }
-                        Text(
-                            text = "$caseLevel%",
-                            style = MaterialTheme.typography.bodyMedium.copy(
-                                fontWeight = FontWeight.Medium,
-                                fontSize = 13.sp,
-                                color = pillContent
-                            )
-                        )
                     }
                 }
             }
